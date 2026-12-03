@@ -383,6 +383,14 @@
   }
 
   try {
+    if (root.localStorage.getItem("cat-hidden") === "1" && root.document) {
+      root.document.documentElement.dataset.cat = "off";
+    }
+  } catch (errCat) {
+    /* private mode */
+  }
+
+  try {
     var storedMode = root.localStorage.getItem("sky-mode");
     if (storedMode === "auto" || storedMode === "noon" || storedMode === "midnight" || storedMode === "custom") mode = storedMode;
     var storedTime = parseInt(root.localStorage.getItem("sky-time") || "", 10);

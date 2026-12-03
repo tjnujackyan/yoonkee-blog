@@ -1,220 +1,170 @@
-/* Procedural sky: sun arc, moon, a few stars, soft clouds, a low hill.
-   Driven by the same minutes as the sky color. No image assets. */
+/* Photo sun, moon and clouds. Positions follow the sky clock.
+   Stars are a few static dots. Drift pauses when the tab is hidden. */
 
-const STAR_COUNT = 28;
-const stars = Array.from({ length: STAR_COUNT }, (_, i) => {
-  const n = Math.sin(i * 12.9898) * 43758.5453;
-  const f = n - Math.floor(n);
-  const m = Math.sin(i * 78.233) * 24634.634;
-  const g = m - Math.floor(m);
-  return {
-    x: (i * 37 + f * 80) % 100,
-    y: 4 + (g * 48),
-    r: 0.6 + (f % 1) * 1.1,
-    phase: f * Math.PI * 2,
-    speed: 0.6 + g * 1.4,
-  };
-});
-
-let shot = null;
-let shotAt = 0;
+const RISE = 390;
+const SET = 1110;
 
 function sunAlt(mins) {
-  const rise = 390;
-  const set = 1110;
-  if (mins <= rise || mins >= set) {
-    const night = mins >= set ? (mins - set) / (1440 - set + rise) : (mins + (1440 - set)) / (1440 - set + rise);
-    return -Math.sin(Math.min(1, night) * Math.PI) * 0.55;
+  if (mins <= RISE || mins >= SET) {
+    const span = 1440 - SET + RISE;
+    const night = mins >= SET ? (mins - SET) / span : (mins + (1440 - SET)) / span;
+    return -Math.sin(Math.min(1, Math.max(0, night)) * Math.PI) * 0.55;
   }
-  const t = (mins - rise) / (set - rise);
-  return Math.sin(t * Math.PI);
+  return Math.sin(((mins - RISE) / (SET - RISE)) * Math.PI);
 }
 
-function sunT(mins) {
-  const rise = 390;
-  const set = 1110;
-  return Math.min(1, Math.max(0, (mins - rise) / (set - rise)));
+function dayT(mins) {
+  return Math.min(1, Math.max(0, (mins - RISE) / (SET - RISE)));
+}
+
+function nightT(mins) {
+  const span = 1440 - SET + RISE;
+  const m = mins < RISE ? mins + 1440 : mins;
+  return Math.min(1, Math.max(0, (m - SET) / span));
 }
 
 export function mountCelestial(signal) {
-  const canvas = document.querySelector("[data-celestial]");
-  if (!canvas) return;
-  const ctx = canvas.getContext("2d");
-  if (!ctx) return;
+  const root = document.querySelector("[data-celestial]");
+  if (!root) return;
+  const sun = root.querySelector(".sun");
+  const moon = root.querySelector(".moon");
+  const clouds = [...root.querySelectorAll(".cloud")];
+  const stars = root.querySelector(".stars");
   let frame = 0;
-  let running = true;
 
-  const resize = () => {
-    const rect = canvas.getBoundingClientRect();
-    const dpr = Math.min(2, window.devicePixelRatio || 1);
-    canvas.width = Math.max(1, Math.round(rect.width * dpr));
-    canvas.height = Math.max(1, Math.round(rect.height * dpr));
-  };
-
-  const draw = (mins, now) => {
-    const w = canvas.width;
-    const h = canvas.height;
-    if (!w || !h) return;
-    ctx.clearRect(0, 0, w, h);
+  const place = (now) => {
+    const mins = window.__sky?.state?.().minutes ?? 720;
     const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
     const alt = sunAlt(mins);
-    const day = sunT(mins);
-    const drift = reduced ? mins / 1440 : now / 80000;
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    const day = dayT(mins);
+    const night = Math.min(1, Math.max(0, -alt * 1.7));
+    const warm = Math.max(0, 1 - Math.max(0, alt) * 2.8);
 
-    ctx.save();
-    ctx.globalAlpha = 0.14;
-    for (let i = 0; i < 3; i += 1) {
-      const cx = ((drift * (12 + i * 7) + i * 0.33) % 1.3 - 0.15) * w;
-      const cy = h * (0.05 + i * 0.035);
-      ctx.beginPath();
-      ctx.ellipse(cx, cy, w * (0.12 + i * 0.02), h * 0.035, 0, 0, Math.PI * 2);
-      ctx.fillStyle = "rgba(255,255,255,0.9)";
-      ctx.fill();
-    }
-    ctx.restore();
+    const noonT = (724 - RISE) / (SET - RISE);
+    const xT = day < noonT ? (day / noonT) * 0.78 : 0.78 + ((day - noonT) / (1 - noonT)) * 0.16;
+    const sx = xT * w - 70;
+    const sy = (0.58 - Math.max(0, alt) * 0.62) * h - 40;
+    sun.style.transform = `translate3d(${sx}px, ${sy}px, 0)`;
+    sun.style.opacity = alt > 0.2 ? "1" : alt > -0.02 ? "0.85" : "0";
+    sun.style.filter = `sepia(${warm.toFixed(2)}) saturate(${(1 + warm * 0.45).toFixed(2)}) drop-shadow(0 0 28px rgba(255, 176, 90, ${(0.35 * Math.max(0, alt)).toFixed(2)}))`;
 
-    const horizon = h * 0.78;
-    const sx = w * (0.1 + day * 0.8);
-    const sy = horizon - Math.max(0, alt) * h * 0.62;
-    if (alt > -0.05) {
-      const glow = ctx.createRadialGradient(sx, sy, 0, sx, sy, w * 0.18);
-      glow.addColorStop(0, `rgba(255, 236, 210, ${0.55 * Math.max(0, alt)})`);
-      glow.addColorStop(1, "rgba(255, 236, 210, 0)");
-      ctx.fillStyle = glow;
-      ctx.beginPath();
-      ctx.arc(sx, sy, w * 0.18, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = alt > 0.25 ? "#fffaf3" : "#ffd7b0";
-      ctx.beginPath();
-      ctx.arc(sx, sy, Math.max(8, w * 0.012), 0, Math.PI * 2);
-      ctx.fill();
-    }
+    const nt = nightT(mins);
+    const mx = (0.72 + Math.sin(nt * Math.PI) * 0.12) * w - 50;
+    const my = (0.05 + (1 - Math.sin(nt * Math.PI)) * 0.08) * h;
+    moon.style.transform = `translate3d(${mx}px, ${my}px, 0)`;
+    moon.style.opacity = String(night);
+    moon.style.filter = "drop-shadow(0 0 22px rgba(214, 224, 255, 0.45))";
 
-    const night = Math.min(1, Math.max(0, -alt * 1.6));
-    if (night > 0.02) {
-      const mx = w * (0.78 - night * 0.18);
-      const my = h * (0.16 + (1 - night) * 0.08);
-      ctx.save();
-      ctx.globalAlpha = night;
-      ctx.fillStyle = "#f4f1ea";
-      ctx.beginPath();
-      ctx.arc(mx, my, Math.max(10, w * 0.014), 0, Math.PI * 2);
-      ctx.fill();
-      ctx.globalCompositeOperation = "destination-out";
-      ctx.beginPath();
-      ctx.arc(mx + 7, my - 3, Math.max(9, w * 0.012), 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
+    root.dataset.tint = night > 0.55 ? "night" : warm > 0.45 ? "warm" : "day";
+    if (stars) stars.style.opacity = String(night);
 
-      ctx.save();
-      ctx.fillStyle = "#fff";
-      stars.forEach((star) => {
-        const tw = reduced ? 0.75 : 0.45 + 0.55 * (0.5 + 0.5 * Math.sin(now / 1000 * star.speed + star.phase));
-        ctx.globalAlpha = night * tw * 0.85;
-        ctx.beginPath();
-        ctx.arc((star.x / 100) * w, (star.y / 100) * h, star.r * (w / 1440) * 1.4, 0, Math.PI * 2);
-        ctx.fill();
-      });
-      ctx.restore();
-
-      if (!reduced && shot && now - shotAt < 900) {
-        const u = (now - shotAt) / 900;
-        ctx.strokeStyle = `rgba(255,255,255,${(1 - u) * 0.7})`;
-        ctx.lineWidth = 1.4;
-        ctx.beginPath();
-        ctx.moveTo(shot.x, shot.y);
-        ctx.lineTo(shot.x - u * w * 0.12, shot.y + u * h * 0.04);
-        ctx.stroke();
-      }
-    }
-
-    ctx.fillStyle = "rgba(18, 16, 28, 0.16)";
-    ctx.beginPath();
-    ctx.moveTo(0, h);
-    ctx.lineTo(0, h * 0.9);
-    ctx.quadraticCurveTo(w * 0.18, h * 0.84, w * 0.36, h * 0.9);
-    ctx.quadraticCurveTo(w * 0.62, h * 0.97, w * 0.82, h * 0.88);
-    ctx.quadraticCurveTo(w * 0.94, h * 0.84, w, h * 0.9);
-    ctx.lineTo(w, h);
-    ctx.fill();
+    const drift = reduced ? mins / 18 : now / 1000;
+    clouds.forEach((cloud, i) => {
+      const speed = [26, 42, 18][i];
+      const phase = [0.05, 0.4, 0.72][i];
+      const y = [6, -70, 28][i];
+      const span = w + cloud.offsetWidth + 80;
+      const x = ((phase + drift / speed) % 1) * span - cloud.offsetWidth;
+      cloud.style.transform = `translate3d(${x}px, ${y}px, 0)`;
+    });
   };
 
   const loop = (now) => {
-    if (!running) return;
-    const mins = window.__sky?.state?.().minutes ?? 720;
-    if (!matchMedia("(prefers-reduced-motion: reduce)").matches && sunAlt(mins) < -0.2 && !shot && Math.random() < 0.004) {
-      shot = { x: canvas.width * (0.2 + Math.random() * 0.6), y: canvas.height * (0.08 + Math.random() * 0.2) };
-      shotAt = now;
-    }
-    if (shot && now - shotAt > 1000) shot = null;
-    draw(mins, now);
+    place(now);
     frame = requestAnimationFrame(loop);
   };
-
   const start = () => {
     if (frame || document.hidden) return;
     if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      draw(window.__sky?.state?.().minutes ?? 720, 0);
+      place(0);
       return;
     }
     frame = requestAnimationFrame(loop);
   };
-  const stop = () => {
-    running = false;
+  const stopLoop = () => {
     if (frame) cancelAnimationFrame(frame);
     frame = 0;
   };
 
-  resize();
   start();
-  window.addEventListener("resize", () => {
-    resize();
-    draw(window.__sky?.state?.().minutes ?? 720, performance.now());
-  }, { signal });
+  window.addEventListener("resize", () => place(performance.now()), { signal });
   window.addEventListener("skychange", () => {
-    if (matchMedia("(prefers-reduced-motion: reduce)").matches || document.hidden) {
-      draw(window.__sky?.state?.().minutes ?? 720, performance.now());
-    }
+    if (document.hidden || matchMedia("(prefers-reduced-motion: reduce)").matches) place(performance.now());
   }, { signal });
   document.addEventListener("visibilitychange", () => {
-    if (document.hidden) {
-      if (frame) cancelAnimationFrame(frame);
-      frame = 0;
-    } else {
-      running = true;
-      start();
-    }
+    if (document.hidden) stopLoop();
+    else start();
   }, { signal });
-  signal.addEventListener("abort", stop);
+  signal.addEventListener("abort", stopLoop);
+}
+
+function poseFor(mins) {
+  const h = mins / 60;
+  if (h >= 22 || h < 5) return "sleep";
+  if (h < 10) return "stretch";
+  if (h < 17) return "work";
+  if (h < 19) return "watch";
+  return "sit";
 }
 
 export function mountCompanion(signal) {
-  const cat = document.querySelector("[data-companion]");
-  if (!cat) return;
-  const pupils = [...cat.querySelectorAll(".pupil")];
-  const applyPhase = () => {
-    const mins = window.__sky?.state?.().minutes ?? 720;
-    const h = mins / 60;
-    let phase = "sleep";
-    if (h >= 5 && h < 9) phase = "wake";
-    else if (h >= 9 && h < 16.5) phase = "work";
-    else if (h >= 16.5 && h < 20) phase = "watch";
-    cat.dataset.phase = phase;
+  const root = document.querySelector("[data-companion]");
+  if (!root) return;
+  const stage = root.querySelector(".companion-stage");
+  const hide = root.querySelector(".companion-hide");
+  const show = root.querySelector(".companion-show");
+  let hop = 0;
+  let forced = "";
+
+  const hidden = () => document.documentElement.dataset.cat === "off";
+  const applyHidden = () => {
+    root.classList.toggle("is-off", hidden());
+    if (show) show.hidden = !hidden();
+    if (hide) hide.hidden = hidden();
+    if (stage) stage.hidden = hidden();
   };
-  applyPhase();
-  window.addEventListener("skychange", applyPhase, { signal });
-  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-  cat.addEventListener("pointermove", (event) => {
-    const box = cat.getBoundingClientRect();
-    const dx = Math.max(-2.2, Math.min(2.2, (event.clientX - (box.left + box.width / 2)) / 28));
-    const dy = Math.max(-1.6, Math.min(1.6, (event.clientY - (box.top + box.height / 2)) / 36));
-    pupils.forEach((pupil) => {
-      pupil.style.transform = `translate(${dx}px, ${dy}px)`;
+  const paint = () => {
+    const mins = window.__sky?.state?.().minutes ?? 720;
+    const pose = forced || poseFor(mins);
+    root.dataset.pose = pose;
+    stage?.querySelectorAll("img").forEach((img) => {
+      const on = img.dataset.pose === pose;
+      img.classList.toggle("is-on", on);
+      if (pose === "watch") {
+        const day = Math.min(1, Math.max(0, (mins - RISE) / (SET - RISE)));
+        img.classList.toggle("is-flip", on && day > 0.45);
+      } else {
+        img.classList.remove("is-flip");
+      }
     });
+  };
+
+  applyHidden();
+  paint();
+  window.addEventListener("skychange", paint, { signal });
+  hide?.addEventListener("click", (event) => {
+    event.stopPropagation();
+    document.documentElement.dataset.cat = "off";
+    try { localStorage.setItem("cat-hidden", "1"); } catch { /* ignore */ }
+    applyHidden();
   }, { signal });
-  cat.addEventListener("pointerleave", () => {
-    pupils.forEach((pupil) => {
-      pupil.style.transform = "";
-    });
+  show?.addEventListener("click", () => {
+    delete document.documentElement.dataset.cat;
+    try { localStorage.removeItem("cat-hidden"); } catch { /* ignore */ }
+    applyHidden();
+    paint();
+  }, { signal });
+  stage?.addEventListener("click", () => {
+    forced = "sit";
+    root.classList.add("is-hop");
+    paint();
+    window.clearTimeout(hop);
+    hop = window.setTimeout(() => {
+      forced = "";
+      root.classList.remove("is-hop");
+      paint();
+    }, 700);
   }, { signal });
 }

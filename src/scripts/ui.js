@@ -795,7 +795,7 @@ const presses = new WeakMap();
 
 function presetFor(el) {
   const name = el.dataset.spring
-    || (el.matches(".companion") ? "bouncy" : el.matches(".btn-primary, .seg button, .nav-links a") ? "snappy" : "default");
+    || (el.matches(".companion-stage") ? "bouncy" : el.matches(".btn-primary, .seg button, .nav-links a") ? "snappy" : "default");
   return springPresets[name] || springPresets.default;
 }
 
@@ -824,7 +824,7 @@ function setupPress(signal) {
   };
   document.addEventListener("pointerdown", (event) => {
     if (event.button) return;
-    const el = event.target.closest("button, a.btn, .nav-links a, .filters button, .pill, .search-hit, .toc a, .tag-cloud a, .companion, .project-card a");
+    const el = event.target.closest("button, a.btn, .nav-links a, .filters button, .pill, .search-hit, .toc a, .tag-cloud a, .companion-stage, .project-card a");
     if (!el || el.closest(".search-backdrop, .sky-backdrop, .sky-grab, input")) return;
     if (el.matches(":disabled")) return;
     const preset = presetFor(el);
