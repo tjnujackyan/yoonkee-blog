@@ -1,5 +1,6 @@
-import { createSpring } from "./spring.js";
+import { createSpring, springPresets } from "./spring.js";
 import { mountGlass, trackLight } from "./glass.js";
+import { mountCelestial, mountCompanion } from "./celestial.js";
 
 function reduced() {
   return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -65,19 +66,39 @@ function springIndicator(pill, container) {
 
 function setupSkyControl(nav, signal) {
   const menu = document.getElementById("sky-menu");
+  const pop = menu?.querySelector(".sky-pop");
   const opener = nav.querySelector("[data-sky-open]");
   const slider = menu?.querySelector("[data-sky-slider]");
   const readout = menu?.querySelector("[data-sky-readout]");
   const seg = menu?.querySelector("[data-sky-seg]");
   const segPill = menu?.querySelector("[data-seg-pill]");
-  if (!menu || !opener || !slider || !seg) return;
+  if (!menu || !pop || !opener || !slider || !seg) return;
   const placeSeg = segPill ? springIndicator(segPill, seg) : () => {};
+  const narrow = () => window.matchMedia("(max-width: 720px)").matches;
+  const place = () => {
+    menu.classList.toggle("is-sheet", narrow());
+    if (narrow()) {
+      pop.style.left = "";
+      pop.style.top = "";
+      return;
+    }
+    const box = opener.getBoundingClientRect();
+    const width = Math.min(320, window.innerWidth - 24);
+    const left = Math.min(window.innerWidth - width - 12, Math.max(12, box.right - width));
+    let top = box.bottom + 10;
+    const height = pop.offsetHeight || 220;
+    if (top + height > window.innerHeight - 12) top = Math.max(12, box.top - height - 10);
+    pop.style.left = `${left}px`;
+    pop.style.top = `${top}px`;
+  };
   const sync = () => {
     const state = window.__sky?.state?.() || { mode: "auto", minutes: 724 };
     menu.querySelectorAll("[data-sky-mode]").forEach((button) => {
       button.setAttribute("aria-checked", button.dataset.skyMode === state.mode ? "true" : "false");
     });
-    slider.value = String(state.minutes);
+    if (document.activeElement !== slider) {
+      slider.value = String(state.minutes);
+    }
     slider.setAttribute("aria-valuenow", String(state.minutes));
     slider.setAttribute("aria-valuetext", clockLabel(state.minutes));
     if (readout) readout.textContent = clockLabel(state.minutes);
@@ -88,32 +109,53 @@ function setupSkyControl(nav, signal) {
   window.addEventListener("skychange", sync, { signal });
   const close = (focus) => {
     if (menu.hidden) return;
-    menu.hidden = true;
+    menu.classList.remove("is-open");
+    window.setTimeout(() => {
+      menu.hidden = true;
+    }, reduced() ? 0 : 280);
     opener.setAttribute("aria-expanded", "false");
     if (focus) opener.focus();
   };
   opener.addEventListener("click", () => {
-    const open = menu.hasAttribute("hidden");
-    menu.toggleAttribute("hidden", !open);
-    opener.setAttribute("aria-expanded", open ? "true" : "false");
-    if (open) {
-      sync();
-      menu.querySelector("[aria-checked='true']")?.focus();
+    if (!menu.hidden) {
+      close(true);
+      return;
     }
+    menu.hidden = false;
+    opener.setAttribute("aria-expanded", "true");
+    place();
+    requestAnimationFrame(() => menu.classList.add("is-open"));
+    sync();
+    menu.querySelector("[aria-checked='true']")?.focus();
   }, { signal });
+  menu.querySelectorAll("[data-sky-dismiss]").forEach((button) => {
+    button.addEventListener("click", () => close(true), { signal });
+  });
   menu.querySelectorAll("[data-sky-mode]").forEach((button) => {
     button.addEventListener("click", () => {
       window.__sky?.setMode(button.dataset.skyMode);
       sync();
     }, { signal });
   });
+  const band = createSpring(0, 280, 12, (value) => {
+    if (narrow()) pop.style.translate = `0 ${value}px`;
+  });
+  slider.addEventListener("pointerdown", () => slider.classList.add("is-grabbed"), { signal });
+  const releaseSlider = () => {
+    slider.classList.remove("is-grabbed");
+    const value = Number(slider.value);
+    if (value <= 1 || value >= 1438) {
+      band.set(value <= 1 ? 7 : -7, true);
+      requestAnimationFrame(() => band.set(0));
+    }
+  };
+  slider.addEventListener("pointerup", releaseSlider, { signal });
+  slider.addEventListener("pointercancel", releaseSlider, { signal });
   slider.addEventListener("input", () => {
     window.__sky?.setTime(Number(slider.value), true);
   }, { signal });
-  document.addEventListener("click", (event) => {
-    if (menu.hidden) return;
-    if (menu.contains(event.target) || opener.contains(event.target)) return;
-    close(false);
+  window.addEventListener("resize", () => {
+    if (!menu.hidden) place();
   }, { signal });
   document.addEventListener("keydown", (event) => {
     if (event.key === "Escape" && !menu.hidden) {
@@ -122,6 +164,30 @@ function setupSkyControl(nav, signal) {
       close(true);
     }
   }, { signal });
+
+  let drag = null;
+  pop.addEventListener("pointerdown", (event) => {
+    if (!narrow() || event.button) return;
+    if (event.target.closest("input, button")) return;
+    const top = pop.getBoundingClientRect().top;
+    if (!event.target.closest("[data-sky-grab]") && event.clientY - top > 42) return;
+    drag = { y: event.clientY, id: event.pointerId };
+  }, { signal });
+  pop.addEventListener("pointermove", (event) => {
+    if (!drag || event.pointerId !== drag.id) return;
+    let dy = event.clientY - drag.y;
+    if (dy < 0) dy *= 0.22;
+    pop.style.translate = `0 ${dy}px`;
+  }, { signal });
+  const endDrag = (event) => {
+    if (!drag || event.pointerId !== drag.id) return;
+    const dy = event.clientY - drag.y;
+    drag = null;
+    pop.style.translate = "";
+    if (dy > 72) close(true);
+  };
+  pop.addEventListener("pointerup", endDrag, { signal });
+  pop.addEventListener("pointercancel", endDrag, { signal });
 }
 
 function setupReveal() {
@@ -667,7 +733,8 @@ function setupSearch(signal) {
   panel.addEventListener("pointerdown", startDrag, { signal });
   panel.addEventListener("pointermove", (event) => {
     if (!drag || event.pointerId !== drag.id) return;
-    const dy = Math.max(0, event.clientY - drag.y);
+    let dy = event.clientY - drag.y;
+    if (dy < 0) dy *= 0.22;
     panel.style.translate = `0 ${dy}px`;
   }, { signal });
   const endDrag = (event) => {
@@ -724,26 +791,50 @@ function setupGiscus(signal) {
   }, { signal });
 }
 
+const presses = new WeakMap();
+
+function presetFor(el) {
+  const name = el.dataset.spring
+    || (el.matches(".companion") ? "bouncy" : el.matches(".btn-primary, .seg button, .nav-links a") ? "snappy" : "default");
+  return springPresets[name] || springPresets.default;
+}
+
 function setupPress(signal) {
-  document.querySelectorAll(".nav, .search-panel, .sky-pop").forEach((el) => trackLight(el, signal));
-  document.querySelectorAll(".btn-primary, .feature-video, .nav-search").forEach((el) => {
-    const scale = createSpring(1, 230, 18, (value) => {
-      el.style.scale = value.toFixed(4);
-    });
-    trackLight(el, signal);
-    el.addEventListener("pointerdown", (event) => {
-      if (event.button) return;
-      scale.tune(420, 26);
-      scale.set(0.97);
-    }, { signal });
-    const release = () => {
-      scale.tune(230, 16);
-      scale.set(1);
-    };
-    el.addEventListener("pointerup", release, { signal });
-    el.addEventListener("pointercancel", release, { signal });
-    el.addEventListener("pointerleave", release, { signal });
-  });
+  document.querySelectorAll(".nav, .search-panel, .sky-pop, .feature-video").forEach((el) => trackLight(el, signal));
+  let held = null;
+  const springFor = (el) => {
+    let spring = presses.get(el);
+    if (!spring) {
+      spring = createSpring(1, ...presetFor(el).up, (value) => {
+        el.style.scale = value.toFixed(4);
+        el.style.filter = `brightness(${(1 + (1 - value) * 1.15).toFixed(3)})`;
+      });
+      presses.set(el, spring);
+    }
+    return spring;
+  };
+  const release = () => {
+    if (!held) return;
+    const { el, preset } = held;
+    held = null;
+    const spring = presses.get(el);
+    if (!spring) return;
+    spring.tune(...preset.up);
+    spring.set(1);
+  };
+  document.addEventListener("pointerdown", (event) => {
+    if (event.button) return;
+    const el = event.target.closest("button, a.btn, .nav-links a, .filters button, .pill, .search-hit, .toc a, .tag-cloud a, .companion, .project-card a");
+    if (!el || el.closest(".search-backdrop, .sky-backdrop, .sky-grab, input")) return;
+    if (el.matches(":disabled")) return;
+    const preset = presetFor(el);
+    const spring = springFor(el);
+    spring.tune(...preset.down);
+    spring.set(0.965);
+    held = { el, preset };
+  }, { signal });
+  document.addEventListener("pointerup", release, { signal });
+  document.addEventListener("pointercancel", release, { signal });
 }
 
 let unglass = () => {};
@@ -763,6 +854,8 @@ function bootUi() {
   setupSearch(signal);
   setupGiscus(signal);
   setupPress(signal);
+  mountCelestial(signal);
+  mountCompanion(signal);
   unglass();
   unglass = mountGlass(document);
 }

@@ -49,6 +49,12 @@ function tick(time) {
   if (moving.size) frame = requestAnimationFrame(tick);
 }
 
+export const springPresets = {
+  snappy: { down: [680, 34], up: [460, 13] },
+  default: { down: [520, 32], up: [280, 12] },
+  bouncy: { down: [480, 30], up: [168, 8.5] },
+};
+
 export function createSpring(value, stiffness, damping, paint) {
   const s = { value, target: value, velocity: 0, stiffness, damping, paint };
   return {
