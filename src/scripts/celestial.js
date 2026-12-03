@@ -64,7 +64,7 @@ export function mountCelestial(signal) {
     clouds.forEach((cloud, i) => {
       const speed = [26, 42, 18][i];
       const phase = [0.05, 0.4, 0.72][i];
-      const y = [6, -70, 28][i];
+      const y = [-36, -120, -18][i];
       const span = w + cloud.offsetWidth + 80;
       const x = ((phase + drift / speed) % 1) * span - cloud.offsetWidth;
       cloud.style.transform = `translate3d(${x}px, ${y}px, 0)`;
@@ -159,6 +159,16 @@ export function mountCompanion(signal) {
   stage?.addEventListener("click", () => {
     forced = "sit";
     root.classList.add("is-hop");
+    if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      stage?.animate(
+        [
+          { transform: "translateY(0) scale(1)" },
+          { transform: "translateY(-16px) scale(1.06)", offset: 0.35 },
+          { transform: "translateY(0) scale(1)" },
+        ],
+        { duration: 520, easing: "cubic-bezier(0.22, 1.4, 0.36, 1)" },
+      );
+    }
     paint();
     window.clearTimeout(hop);
     hop = window.setTimeout(() => {
