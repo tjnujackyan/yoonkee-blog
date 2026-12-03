@@ -1,0 +1,21 @@
+---
+import { site } from "../config";
+const year = new Date().getFullYear();
+const links = [
+  { href: "/posts", label: "文章" },
+  { href: "/archive", label: "归档" },
+  { href: "/categories", label: "分类" },
+  { href: "/tags", label: "标签" },
+  { href: "/notes", label: "短想法" },
+  { href: "/now", label: "现在" },
+  { href: "/links", label: "友链" },
+  { href: "/subscribe", label: "订阅" },
+];
+---
+
+<footer class="site-footer wrap" data-pagefind-ignore>
+  <nav aria-label="更多">
+    {links.map((item) => <a href={item.href}>{item.label}</a>)}
+  </nav>
+  <p>© {year} {site.author.name} · 示例内容，写上你自己的之后可以整段删掉</p>
+</footer>

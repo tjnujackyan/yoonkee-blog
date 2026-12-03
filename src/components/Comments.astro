@@ -1,0 +1,26 @@
+---
+import { site } from "../config";
+
+const ready = Boolean(site.giscus.repo && site.giscus.repoId && site.giscus.categoryId);
+---
+
+<section class="comments" id="comments" aria-labelledby="comments-title">
+  <h2 id="comments-title">评论</h2>
+  {
+    ready ? (
+      <div
+        data-giscus
+        data-repo={site.giscus.repo}
+        data-repo-id={site.giscus.repoId}
+        data-category={site.giscus.category}
+        data-category-id={site.giscus.categoryId}
+        data-mapping={site.giscus.mapping}
+        data-lang={site.giscus.lang}
+      />
+    ) : (
+      <p class="quiet">
+        评论还没接上。在 <code>src/config.ts</code> 里填好 Giscus 的 repo 和 category id 之后，滚到这里会再加载讨论。
+      </p>
+    )
+  }
+</section>

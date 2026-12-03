@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 750" width="1200" height="750">
+  <defs>
+    <linearGradient id="g" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#d7ecfb"/>
+      <stop offset="1" stop-color="#6eafdf"/>
+    </linearGradient>
+  </defs>
+  <rect width="1200" height="750" fill="url(#g)"/>
+  <rect x="150" y="250" width="900" height="280" rx="22" fill="#1c2430"/>
+  <text x="190" y="330" fill="#d7e4f2" font-family="ui-monospace, monospace" font-size="32">export default Timeline({</text>
+  <text x="220" y="382" fill="#d7e4f2" font-family="ui-monospace, monospace" font-size="32">commits, filter</text>
+  <text x="190" y="434" fill="#d7e4f2" font-family="ui-monospace, monospace" font-size="32">})</text>
+</svg>

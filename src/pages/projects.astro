@@ -1,0 +1,30 @@
+---
+import Base from "../layouts/Base.astro";
+import ProjectCard from "../components/ProjectCard.astro";
+import { loadProjects } from "../lib/projects";
+import { projectFilters } from "../data/projects";
+
+const projects = await loadProjects();
+const counts = new Map(projectFilters.map((item) => [item.id, item.id === "all" ? projects.length : projects.filter((project) => project.category === item.id).length]));
+---
+
+<Base title="项目" description="学习路上做的东西，大多放在 GitHub 上。有的带一段演示视频，有的只有一个 README，都是还在长的状态。">
+  <main id="content" class="wrap" data-pagefind-body>
+    <h1 class="page-title" data-pagefind-meta="title">项目</h1>
+    <span class="sr" data-pagefind-meta="kind">项目</span>
+    <p class="page-lead">学习路上做的东西，大多放在 GitHub 上。有的带一段演示视频，有的只有一个 README，都是还在长的状态。</p>
+    <div class="filters" data-filters role="toolbar" aria-label="按类别筛选">
+      <span class="filter-indicator" aria-hidden="true"></span>
+      {
+        projectFilters.map((item) => (
+          <button type="button" data-filter={item.id} aria-pressed={item.id === "all" ? "true" : "false"}>
+            {item.label} <span class="count">{counts.get(item.id)}</span>
+          </button>
+        ))
+      }
+    </div>
+    <div class="project-grid" data-stagger>
+      {projects.map((project, index) => <ProjectCard project={project} eager={index < 3} />)}
+    </div>
+  </main>
+</Base>

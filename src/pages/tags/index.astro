@@ -1,0 +1,26 @@
+---
+import Base from "../../layouts/Base.astro";
+import { tagCounts, tagHref } from "../../lib/content";
+
+const tags = await tagCounts();
+---
+
+<Base title="标签" description="文章上的标签和每条标签下的篇数。">
+  <main id="content" class="wrap" data-pagefind-body>
+    <h1 class="page-title" data-pagefind-meta="title">标签</h1>
+    <span class="sr" data-pagefind-meta="kind">标签</span>
+    <p class="page-lead">标签比分类碎。一篇文章可以同时是 TypeScript 和 Agent。</p>
+    <ul class="tag-cloud">
+      {
+        tags.map(([tag, count]) => (
+          <li>
+            <a href={tagHref(tag)}>
+              {tag}
+              <span>{count}</span>
+            </a>
+          </li>
+        ))
+      }
+    </ul>
+  </main>
+</Base>

@@ -1,0 +1,69 @@
+---
+import { site } from "../config";
+
+interface Props {
+  path: string;
+}
+const { path } = Astro.props;
+
+function current(href: string) {
+  if (href === "/") return path === "/";
+  if (href === "/posts") {
+    return (
+      path === "/posts" ||
+      path.startsWith("/posts/") ||
+      path.startsWith("/archive") ||
+      path.startsWith("/tags") ||
+      path.startsWith("/categories")
+    );
+  }
+  return path === href || path.startsWith(`${href}/`);
+}
+---
+
+<div class="nav-wrap">
+  <nav class="nav" aria-label="主导航" data-nav>
+    <a class="brand" href="/">
+      <span class="avatar" aria-hidden="true">{site.author.initials}</span>
+      <span class="brand-name">{site.author.name}</span>
+    </a>
+    <div class="nav-links">
+      <span class="nav-pill" data-nav-pill></span>
+      {
+        site.nav.map((item) => (
+          <a href={item.href} aria-current={current(item.href) ? "page" : undefined}>
+            {item.label}
+          </a>
+        ))
+      }
+    </div>
+    <span class="nav-sep" aria-hidden="true"></span>
+    <button class="nav-search" type="button" data-search-open aria-label="搜索" aria-haspopup="dialog" aria-controls="search-dialog">
+      <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8">
+        <circle cx="11" cy="11" r="6"></circle>
+        <path d="M16 16l5 5"></path>
+      </svg>
+      <span>搜索</span>
+      <kbd>⌘K</kbd>
+    </button>
+    <button
+      class="icon-btn"
+      type="button"
+      data-ink-open
+      aria-haspopup="menu"
+      aria-expanded="false"
+      aria-controls="ink-menu"
+      aria-label="文字颜色"
+    >
+      <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
+        <circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="1.6"></circle>
+        <path d="M12 4a8 8 0 0 0 0 16z" fill="currentColor"></path>
+      </svg>
+    </button>
+    <div class="ink-pop" id="ink-menu" role="menu" hidden>
+      <button type="button" role="menuitemradio" data-pref="auto" aria-checked="true">自动</button>
+      <button type="button" role="menuitemradio" data-pref="light" aria-checked="false">浅色文字</button>
+      <button type="button" role="menuitemradio" data-pref="dark" aria-checked="false">深色文字</button>
+    </div>
+  </nav>
+</div>

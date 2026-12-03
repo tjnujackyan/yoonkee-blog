@@ -1,0 +1,27 @@
+---
+import { render } from "astro:content";
+import Base from "../../layouts/Base.astro";
+import { getNotes } from "../../lib/content";
+import { formatDate } from "../../lib/format";
+
+export async function getStaticPaths() {
+  const notes = await getNotes();
+  return notes.map((note) => ({ params: { slug: note.id }, props: { note } }));
+}
+
+const { note } = Astro.props;
+const { Content } = await render(note);
+const title = note.data.title ?? formatDate(note.data.date);
+---
+
+<Base title={title} description={note.data.title ? note.data.title : "一条短想法。"}>
+  <main id="content" class="wrap" data-pagefind-body>
+    <a class="back" href="/notes">← 全部短想法</a>
+    <h1 class="page-title" data-pagefind-meta="title">{title}</h1>
+    <span class="sr" data-pagefind-meta="kind">短想法</span>
+    <p class="page-lead">{formatDate(note.data.date)}</p>
+    <article class="prose about-block">
+      <Content />
+    </article>
+  </main>
+</Base>

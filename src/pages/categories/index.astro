@@ -1,0 +1,35 @@
+---
+import Base from "../../layouts/Base.astro";
+import { categories } from "../../config";
+import { categoryCounts, categoryHref } from "../../lib/content";
+
+const counts = await categoryCounts();
+---
+
+<Base title="分类" description="文章按学习笔记、Agent 实验、工具和项目记录分成四类。">
+  <main id="content" class="wrap" data-pagefind-body>
+    <h1 class="page-title" data-pagefind-meta="title">分类</h1>
+    <span class="sr" data-pagefind-meta="kind">分类</span>
+    <p class="page-lead">四类就够了。写的时候选一个，不要为分类再开一页表格。</p>
+    <ul class="cat-list">
+      {
+        categories.map((category) => (
+          <li>
+            <a href={categoryHref(category.id)}>
+              {category.label}
+              <span>{counts.get(category.id) ?? 0}</span>
+            </a>
+          </li>
+        ))
+      }
+    </ul>
+    {
+      categories.map((category) => (
+        <section class="cat-block">
+          <h2><a href={categoryHref(category.id)}>{category.label}</a></h2>
+          <p>{category.description}</p>
+        </section>
+      ))
+    }
+  </main>
+</Base>

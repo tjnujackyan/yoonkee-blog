@@ -1,0 +1,123 @@
+---
+import "../styles/global.css";
+import skySource from "../scripts/sky.js?raw";
+import Nav from "../components/Nav.astro";
+import Footer from "../components/Footer.astro";
+import { absoluteUrl, site } from "../config";
+
+interface Props {
+  title?: string;
+  description?: string;
+  ogImage?: string;
+  type?: "website" | "article";
+  published?: Date;
+  updated?: Date;
+  tags?: string[];
+  jsonLd?: Record<string, unknown> | Record<string, unknown>[];
+  progress?: boolean;
+}
+
+const {
+  title = site.title,
+  description = site.description,
+  ogImage = "/og/default.png",
+  type = "website",
+  published,
+  updated,
+  tags = [],
+  jsonLd,
+  progress = false,
+} = Astro.props;
+
+const path = Astro.url.pathname.replace(/\/$/, "") || "/";
+const canonical = absoluteUrl(path);
+const fullTitle = title === site.title ? `${site.title} · ${site.tagline}` : `${title} · ${site.title}`;
+const image = new URL(ogImage, site.url).href;
+const umamiOn = Boolean(site.umami.scriptUrl && site.umami.websiteId);
+---
+
+<!doctype html>
+<html lang={site.lang} data-ink="dark" data-ink-pref="auto">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{fullTitle}</title>
+    <meta name="description" content={description} />
+    <link rel="canonical" href={canonical} />
+    <meta name="author" content={site.author.name} />
+    <meta name="theme-color" content="#c5e7fb" />
+    <meta property="og:title" content={fullTitle} />
+    <meta property="og:description" content={description} />
+    <meta property="og:type" content={type} />
+    <meta property="og:url" content={canonical} />
+    <meta property="og:image" content={image} />
+    <meta property="og:locale" content="zh_CN" />
+    <meta property="og:site_name" content={site.title} />
+    {published && <meta property="article:published_time" content={published.toISOString()} />}
+    {updated && <meta property="article:modified_time" content={updated.toISOString()} />}
+    {tags.map((tag) => <meta property="article:tag" content={tag} />)}
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content={fullTitle} />
+    <meta name="twitter:description" content={description} />
+    <meta name="twitter:image" content={image} />
+    <link rel="alternate" type="application/rss+xml" title={`${site.title} RSS`} href={new URL("/rss.xml", site.url).href} />
+    <link rel="alternate" type="application/feed+json" title={`${site.title} JSON Feed`} href={new URL("/feed.json", site.url).href} />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <script is:inline set:html={skySource}></script>
+    {jsonLd && <script type="application/ld+json" set:html={JSON.stringify(jsonLd)} />}
+    {
+      umamiOn && (
+        <script is:inline define:vars={{ src: site.umami.scriptUrl, id: site.umami.websiteId }}>
+          if (navigator.doNotTrack !== "1" && window.doNotTrack !== "1") {
+            const s = document.createElement("script");
+            s.defer = true;
+            s.src = src;
+            s.dataset.websiteId = id;
+            s.dataset.doNotTrack = "true";
+            document.head.appendChild(s);
+          }
+        </script>
+      )
+    }
+  </head>
+  <body>
+    <a class="skip" href="#content">跳到正文</a>
+    <div class="sky" aria-hidden="true">
+      <div class="sky-base"></div>
+      <div class="sky-sun"></div>
+    </div>
+    {progress && (
+      <div class="read-progress" aria-hidden="true"><span></span></div>
+    )}
+    <Nav path={path} />
+    <slot />
+    <Footer />
+
+    <dialog class="search-dialog" id="search-dialog" aria-labelledby="search-label">
+      <h2 id="search-label" class="sr">搜索</h2>
+      <form role="search" data-search-form>
+        <input class="search-input" type="search" name="q" placeholder="搜索文章、项目、笔记" autocomplete="off" aria-autocomplete="list" aria-controls="search-results" aria-label="搜索关键词" />
+      </form>
+      <div class="search-hint" data-search-hint>
+        <button type="button" data-fill="Agent">Agent</button>
+        <button type="button" data-fill="笔记">笔记</button>
+        <button type="button" data-fill="时间线">时间线</button>
+      </div>
+      <ul class="search-results" id="search-results" role="listbox"></ul>
+      <div class="search-foot">
+        <span>↑↓ 选择</span>
+        <span>Enter 打开</span>
+        <span>Esc 关闭</span>
+      </div>
+    </dialog>
+
+    <dialog class="video-dialog" id="video-dialog" aria-label="演示视频">
+      <button class="video-close" type="button" data-video-close>关闭</button>
+      <video controls playsinline preload="none"></video>
+    </dialog>
+
+    <script>
+      import "../scripts/ui.js";
+    </script>
+  </body>
+</html>
