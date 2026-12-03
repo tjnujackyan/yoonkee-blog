@@ -38,7 +38,7 @@ const umamiOn = Boolean(site.umami.scriptUrl && site.umami.websiteId);
 ---
 
 <!doctype html>
-<html lang={site.lang} data-ink="dark" data-ink-pref="auto">
+<html lang={site.lang} data-ink="dark" data-sky-mode="auto">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -98,23 +98,28 @@ const umamiOn = Boolean(site.umami.scriptUrl && site.umami.websiteId);
     <slot />
     <Footer />
 
-    <dialog class="search-dialog" id="search-dialog" aria-labelledby="search-label">
-      <h2 id="search-label" class="sr">搜索</h2>
-      <form role="search" data-search-form>
-        <input class="search-input" type="search" name="q" placeholder="搜索文章、项目、笔记" autocomplete="off" aria-autocomplete="list" aria-controls="search-results" aria-label="搜索关键词" />
-      </form>
-      <div class="search-hint" data-search-hint>
-        <button type="button" data-fill="Agent">Agent</button>
-        <button type="button" data-fill="笔记">笔记</button>
-        <button type="button" data-fill="时间线">时间线</button>
+    <div class="search-root" id="search-root" hidden>
+      <button class="search-backdrop" type="button" data-search-dismiss tabindex="-1" aria-label="关闭搜索"></button>
+      <div class="search-panel liquid" id="search-dialog" role="dialog" aria-modal="true" aria-labelledby="search-label" data-liquid>
+        <div class="search-grab" data-search-grab aria-hidden="true"></div>
+        <h2 id="search-label" class="sr">搜索</h2>
+        <form class="search-field" role="search" data-search-form>
+          <svg class="search-glyph" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8">
+            <circle cx="11" cy="11" r="6"></circle>
+            <path d="M16 16l5 5"></path>
+          </svg>
+          <input class="search-input" type="text" name="q" placeholder="搜索文章、项目、笔记" autocomplete="off" spellcheck="false" aria-autocomplete="list" aria-controls="search-results" aria-label="搜索关键词" />
+          <button class="search-clear" type="button" data-search-clear hidden aria-label="清除">清除</button>
+          <button class="search-close" type="button" data-search-dismiss aria-label="关闭">关闭</button>
+        </form>
+        <div class="search-scroll" id="search-results" role="listbox" aria-label="搜索结果"></div>
+        <div class="search-foot">
+          <span>↑↓ 选择</span>
+          <span>Enter 打开</span>
+          <span>Esc 关闭</span>
+        </div>
       </div>
-      <ul class="search-results" id="search-results" role="listbox"></ul>
-      <div class="search-foot">
-        <span>↑↓ 选择</span>
-        <span>Enter 打开</span>
-        <span>Esc 关闭</span>
-      </div>
-    </dialog>
+    </div>
 
     <dialog class="video-dialog" id="video-dialog" aria-label="演示视频">
       <button class="video-close" type="button" data-video-close>关闭</button>

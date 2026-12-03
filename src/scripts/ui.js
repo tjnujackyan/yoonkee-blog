@@ -1,3 +1,6 @@
+import { createSpring } from "./spring.js";
+import { mountGlass, trackLight } from "./glass.js";
+
 function reduced() {
   return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
@@ -21,63 +24,107 @@ function setupNav(signal) {
   const group = nav.querySelector(".nav-links");
   if (!links.length || !pill || !group) return;
   const current = nav.querySelector(".nav-links a[aria-current='page']");
-  const place = (link, immediate) => {
-    if (!link) {
-      pill.hidden = true;
-      return;
-    }
-    if (immediate) pill.style.transition = "none";
-    moveBox(pill, link, group);
-    if (immediate) requestAnimationFrame(() => { pill.style.transition = ""; });
-  };
+  const place = springIndicator(pill, group);
   place(current, true);
   window.addEventListener("load", () => place(current, true), { signal });
   links.forEach((link) => link.addEventListener("mouseenter", () => place(link), { signal }));
   group.addEventListener("mouseleave", () => place(current), { signal });
   window.addEventListener("resize", () => place(current, true), { signal });
 
-  const menu = document.getElementById("ink-menu");
-  const opener = nav.querySelector("[data-ink-open]");
-  const syncChecks = () => {
-    const pref = document.documentElement.dataset.inkPref || "auto";
-    menu?.querySelectorAll("[data-pref]").forEach((button) => {
-      button.setAttribute("aria-checked", button.dataset.pref === pref ? "true" : "false");
-    });
+  setupSkyControl(nav, signal);
+}
+
+function clockLabel(mins) {
+  const value = ((Math.round(mins) % 1440) + 1440) % 1440;
+  const hh = String(Math.floor(value / 60)).padStart(2, "0");
+  const mm = String(value % 60).padStart(2, "0");
+  return `${hh}:${mm}`;
+}
+
+function springIndicator(pill, container) {
+  const x = createSpring(0, 170, 16, (value) => {
+    pill.style.translate = `${value}px 0`;
+  });
+  const w = createSpring(0, 120, 15, (value) => {
+    pill.style.width = `${Math.max(0, value)}px`;
+  });
+  return (link, instant) => {
+    if (!link) {
+      pill.hidden = true;
+      return;
+    }
+    pill.hidden = false;
+    const box = link.getBoundingClientRect();
+    const parent = container.getBoundingClientRect();
+    const border = parseFloat(getComputedStyle(container).borderLeftWidth) || 0;
+    x.set(box.left - parent.left - border, instant);
+    w.set(box.width, instant);
   };
-  syncChecks();
-  window.addEventListener("inkchange", syncChecks, { signal });
-  opener?.addEventListener("click", () => {
-    if (!menu) return;
+}
+
+function setupSkyControl(nav, signal) {
+  const menu = document.getElementById("sky-menu");
+  const opener = nav.querySelector("[data-sky-open]");
+  const slider = menu?.querySelector("[data-sky-slider]");
+  const readout = menu?.querySelector("[data-sky-readout]");
+  const seg = menu?.querySelector("[data-sky-seg]");
+  const segPill = menu?.querySelector("[data-seg-pill]");
+  if (!menu || !opener || !slider || !seg) return;
+  const placeSeg = segPill ? springIndicator(segPill, seg) : () => {};
+  const sync = () => {
+    const state = window.__sky?.state?.() || { mode: "auto", minutes: 724 };
+    menu.querySelectorAll("[data-sky-mode]").forEach((button) => {
+      button.setAttribute("aria-checked", button.dataset.skyMode === state.mode ? "true" : "false");
+    });
+    slider.value = String(state.minutes);
+    slider.setAttribute("aria-valuenow", String(state.minutes));
+    slider.setAttribute("aria-valuetext", clockLabel(state.minutes));
+    if (readout) readout.textContent = clockLabel(state.minutes);
+    const active = menu.querySelector(`[data-sky-mode="${state.mode}"]`);
+    if (active) placeSeg(active, menu.hidden);
+  };
+  sync();
+  window.addEventListener("skychange", sync, { signal });
+  const close = (focus) => {
+    if (menu.hidden) return;
+    menu.hidden = true;
+    opener.setAttribute("aria-expanded", "false");
+    if (focus) opener.focus();
+  };
+  opener.addEventListener("click", () => {
     const open = menu.hasAttribute("hidden");
     menu.toggleAttribute("hidden", !open);
     opener.setAttribute("aria-expanded", open ? "true" : "false");
-    if (open) menu.querySelector("[aria-checked='true']")?.focus();
+    if (open) {
+      sync();
+      menu.querySelector("[aria-checked='true']")?.focus();
+    }
   }, { signal });
-  menu?.querySelectorAll("[data-pref]").forEach((button) => {
+  menu.querySelectorAll("[data-sky-mode]").forEach((button) => {
     button.addEventListener("click", () => {
-      window.__sky?.setPref(button.dataset.pref);
-      menu.hidden = true;
-      opener?.setAttribute("aria-expanded", "false");
-      syncChecks();
+      window.__sky?.setMode(button.dataset.skyMode);
+      sync();
     }, { signal });
   });
+  slider.addEventListener("input", () => {
+    window.__sky?.setTime(Number(slider.value), true);
+  }, { signal });
   document.addEventListener("click", (event) => {
-    if (!menu || menu.hidden) return;
-    if (menu.contains(event.target) || opener?.contains(event.target)) return;
-    menu.hidden = true;
-    opener?.setAttribute("aria-expanded", "false");
+    if (menu.hidden) return;
+    if (menu.contains(event.target) || opener.contains(event.target)) return;
+    close(false);
   }, { signal });
   document.addEventListener("keydown", (event) => {
-    if (event.key === "Escape" && menu && !menu.hidden) {
+    if (event.key === "Escape" && !menu.hidden) {
+      event.preventDefault();
       event.stopPropagation();
-      menu.hidden = true;
-      opener?.setAttribute("aria-expanded", "false");
-      opener?.focus();
+      close(true);
     }
   }, { signal });
 }
 
-function setupReveal(signal) {
+function setupReveal() {
+  return;
   if (reduced()) return;
   document.querySelectorAll("[data-stagger]").forEach((group) => {
     [...group.children].forEach((child, index) => {
@@ -386,47 +433,137 @@ async function runQuery(query) {
     }));
 }
 
+function escapeHtml(value) {
+  return value.replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[ch]);
+}
+
+function highlight(text, query) {
+  const q = query.trim();
+  if (!q) return escapeHtml(text);
+  const at = text.toLowerCase().indexOf(q.toLowerCase());
+  if (at < 0) return escapeHtml(text);
+  return `${escapeHtml(text.slice(0, at))}<mark>${escapeHtml(text.slice(at, at + q.length))}</mark>${escapeHtml(text.slice(at + q.length))}`;
+}
+
+function aroundMatch(text, query) {
+  const clean = text.replace(/\s+/g, " ").trim();
+  if (!clean) return "";
+  const q = query.trim();
+  const at = q ? clean.toLowerCase().indexOf(q.toLowerCase()) : 0;
+  if (at < 0) return clean.slice(0, 72);
+  let start = Math.max(0, at - 16);
+  while (start > 0 && /[A-Za-z0-9]/.test(clean[start]) && /[A-Za-z0-9]/.test(clean[start - 1])) start -= 1;
+  let end = Math.min(clean.length, at + q.length + 36);
+  while (end < clean.length && /[A-Za-z0-9]/.test(clean[end - 1]) && /[A-Za-z0-9]/.test(clean[end])) end += 1;
+  let out = clean.slice(start, end).trim();
+  if (start > 0) out = `…${out}`;
+  if (end < clean.length) out = `${out}…`;
+  return out;
+}
+
+const SUGGESTIONS = ["Agent", "笔记", "时间线"];
+
 function setupSearch(signal) {
-  const dialog = document.getElementById("search-dialog");
-  const input = dialog?.querySelector("input");
-  const list = dialog?.querySelector(".search-results");
-  const hint = dialog?.querySelector("[data-search-hint]");
-  const form = dialog?.querySelector("form");
-  if (!dialog || !input || !list) return;
+  const root = document.getElementById("search-root");
+  const panel = document.getElementById("search-dialog");
+  const input = panel?.querySelector("input");
+  const list = document.getElementById("search-results");
+  const form = panel?.querySelector("form");
+  const clear = panel?.querySelector("[data-search-clear]");
+  if (!root || !panel || !input || !list) return;
   let rows = [];
   let active = 0;
   let timer = 0;
+  let trigger = null;
+  let drag = null;
+
+  const sheet = () => window.matchMedia("(max-width: 720px)").matches;
+
+  const lock = (on) => {
+    document.documentElement.classList.toggle("search-lock", on);
+  };
+
+  const focusables = () => [...panel.querySelectorAll("button, input, a[href]")].filter((el) => !el.hidden && !el.disabled);
+
+  const close = () => {
+    if (root.hidden) return;
+    root.classList.remove("is-open");
+    lock(false);
+    const finish = () => {
+      root.hidden = true;
+      input.value = "";
+      rows = [];
+      list.innerHTML = "";
+      trigger?.focus();
+    };
+    if (reduced()) finish();
+    else window.setTimeout(finish, 220);
+  };
 
   const render = () => {
+    const query = input.value.trim();
+    if (clear) clear.hidden = !query;
     list.innerHTML = "";
-    if (!input.value.trim()) {
-      hint.hidden = false;
-      return;
-    }
-    hint.hidden = true;
-    if (!rows.length) {
-      const empty = document.createElement("li");
-      empty.className = "empty";
-      empty.textContent = "没有找到相关内容";
+    if (!query) {
+      const empty = document.createElement("div");
+      empty.className = "search-suggest";
+      empty.innerHTML = `<p>试试这些</p>`;
+      const row = document.createElement("div");
+      row.className = "search-chips";
+      SUGGESTIONS.forEach((word) => {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.textContent = word;
+        button.addEventListener("click", () => {
+          input.value = word;
+          search();
+          input.focus();
+        });
+        row.append(button);
+      });
+      empty.append(row);
       list.append(empty);
       return;
     }
+    if (!rows.length) {
+      const none = document.createElement("div");
+      none.className = "search-none";
+      none.innerHTML = `<p>没有找到「${escapeHtml(query)}」</p><p>换一个词，或者试试笔记、Agent。</p>`;
+      list.append(none);
+      return;
+    }
+    const groups = new Map();
     rows.forEach((row, index) => {
-      const item = document.createElement("li");
-      const link = document.createElement("a");
-      link.href = row.url;
-      link.setAttribute("role", "option");
-      link.setAttribute("aria-selected", index === active ? "true" : "false");
-      const kicker = document.createElement("span");
-      kicker.className = "search-kicker";
-      kicker.textContent = row.kind;
-      const title = document.createElement("strong");
-      title.textContent = row.title;
-      const text = document.createElement("p");
-      text.textContent = row.excerpt;
-      link.append(kicker, title, text);
-      item.append(link);
-      list.append(item);
+      const kind = row.kind || "页面";
+      if (!groups.has(kind)) groups.set(kind, []);
+      groups.get(kind).push({ ...row, index });
+    });
+    groups.forEach((items, kind) => {
+      const group = document.createElement("section");
+      group.className = "search-group";
+      const label = document.createElement("h3");
+      label.textContent = kind;
+      group.append(label);
+      items.forEach((row) => {
+        const link = document.createElement("a");
+        link.href = row.url;
+        link.className = "search-hit";
+        link.setAttribute("role", "option");
+        link.setAttribute("aria-selected", row.index === active ? "true" : "false");
+        link.dataset.index = String(row.index);
+        const title = document.createElement("strong");
+        title.innerHTML = highlight(row.title, query);
+        const text = document.createElement("p");
+        text.innerHTML = highlight(aroundMatch(excerptText(row.excerpt), query), query);
+        link.append(title, text);
+        link.addEventListener("mouseenter", () => {
+          active = row.index;
+          list.querySelectorAll("[aria-selected='true']").forEach((el) => el.setAttribute("aria-selected", "false"));
+          link.setAttribute("aria-selected", "true");
+        });
+        group.append(link);
+      });
+      list.append(group);
     });
   };
 
@@ -436,42 +573,73 @@ function setupSearch(signal) {
       rows = await runQuery(input.value);
       active = 0;
       render();
-    }, 80);
+    }, 70);
   };
 
-  const open = () => {
-    if (dialog.open) return;
-    dialog.showModal();
+  const open = (from) => {
+    if (!root.hidden) return;
+    trigger = from || document.activeElement;
+    root.hidden = false;
+    lock(true);
     input.value = "";
     rows = [];
-    hint.hidden = false;
-    list.innerHTML = "";
+    if (clear) clear.hidden = true;
+    render();
+    const box = trigger?.getBoundingClientRect?.();
+    if (box && !sheet()) {
+      panel.style.transformOrigin = `${box.left + box.width / 2}px ${Math.max(12, box.bottom)}px`;
+    } else {
+      panel.style.transformOrigin = "50% 100%";
+    }
+    requestAnimationFrame(() => root.classList.add("is-open"));
     input.focus();
   };
 
-  document.querySelectorAll("[data-search-open]").forEach((button) => button.addEventListener("click", open, { signal }));
+  document.querySelectorAll("[data-search-open]").forEach((button) => {
+    button.addEventListener("click", () => open(button), { signal });
+  });
+  root.querySelectorAll("[data-search-dismiss]").forEach((button) => {
+    button.addEventListener("click", close, { signal });
+  });
+  clear?.addEventListener("click", () => {
+    input.value = "";
+    rows = [];
+    render();
+    input.focus();
+  }, { signal });
   document.addEventListener("keydown", (event) => {
-    if (event.key === "Escape" && dialog.open) {
-      event.preventDefault();
-      event.stopPropagation();
-      dialog.close();
-      return;
-    }
     if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
       event.preventDefault();
-      if (dialog.open) dialog.close();
-      else open();
+      if (!root.hidden) close();
+      else open(document.querySelector("[data-search-open]"));
+      return;
+    }
+    if (root.hidden) return;
+    if (event.key === "Escape") {
+      event.preventDefault();
+      event.stopPropagation();
+      close();
+      return;
+    }
+    if (event.key === "Tab") {
+      const nodes = focusables();
+      if (!nodes.length) return;
+      const first = nodes[0];
+      const last = nodes[nodes.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
     }
   }, { capture: true, signal });
-  input.addEventListener("input", () => {
-    if (hint) hint.hidden = input.value.trim().length > 0;
-    search();
-  }, { signal });
+  input.addEventListener("input", search, { signal });
   input.addEventListener("keydown", (event) => {
-    if (event.isComposing) return;
+    if (event.isComposing || !rows.length) return;
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       event.preventDefault();
-      if (!rows.length) return;
       active = event.key === "ArrowDown" ? (active + 1) % rows.length : (active - 1 + rows.length) % rows.length;
       render();
       list.querySelector("[aria-selected='true']")?.scrollIntoView({ block: "nearest" });
@@ -485,14 +653,31 @@ function setupSearch(signal) {
     event.preventDefault();
     if (rows[active]) location.href = rows[active].url;
   }, { signal });
-  hint?.querySelectorAll("[data-fill]").forEach((button) => {
-    button.addEventListener("click", () => {
-      input.value = button.dataset.fill || "";
-      hint.hidden = true;
-      search();
-      input.focus();
-    }, { signal });
-  });
+
+  const grab = panel.querySelector("[data-search-grab]");
+  const startDrag = (event) => {
+    if (!sheet() || event.button) return;
+    if (event.target.closest("input, a, button")) return;
+    const top = panel.getBoundingClientRect().top;
+    if (event.target !== grab && event.clientY - top > 48) return;
+    drag = { y: event.clientY, id: event.pointerId };
+    panel.setPointerCapture?.(event.pointerId);
+  };
+  panel.addEventListener("pointerdown", startDrag, { signal });
+  panel.addEventListener("pointermove", (event) => {
+    if (!drag || event.pointerId !== drag.id) return;
+    const dy = Math.max(0, event.clientY - drag.y);
+    panel.style.translate = `0 ${dy}px`;
+  }, { signal });
+  const endDrag = (event) => {
+    if (!drag || event.pointerId !== drag.id) return;
+    const dy = Math.max(0, event.clientY - drag.y);
+    drag = null;
+    panel.style.translate = "";
+    if (dy > 72) close();
+  };
+  panel.addEventListener("pointerup", endDrag, { signal });
+  panel.addEventListener("pointercancel", endDrag, { signal });
   if (document.querySelector("[data-open-search]")) open();
 }
 
@@ -538,6 +723,29 @@ function setupGiscus(signal) {
   }, { signal });
 }
 
+function setupPress(signal) {
+  document.querySelectorAll(".nav, .search-panel, .sky-pop").forEach((el) => trackLight(el, signal));
+  document.querySelectorAll(".btn-primary, .feature-video, .nav-search").forEach((el) => {
+    const scale = createSpring(1, 230, 18, (value) => {
+      el.style.scale = value.toFixed(4);
+    });
+    trackLight(el, signal);
+    el.addEventListener("pointerdown", (event) => {
+      if (event.button) return;
+      scale.tune(420, 26);
+      scale.set(0.97);
+    }, { signal });
+    const release = () => {
+      scale.tune(230, 16);
+      scale.set(1);
+    };
+    el.addEventListener("pointerup", release, { signal });
+    el.addEventListener("pointercancel", release, { signal });
+    el.addEventListener("pointerleave", release, { signal });
+  });
+}
+
+let unglass = () => {};
 let stopUi = () => {};
 function bootUi() {
   stopUi();
@@ -553,6 +761,9 @@ function bootUi() {
   setupVideo(signal);
   setupSearch(signal);
   setupGiscus(signal);
+  setupPress(signal);
+  unglass();
+  unglass = mountGlass(document);
 }
 
 bootUi();

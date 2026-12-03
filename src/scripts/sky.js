@@ -370,13 +370,25 @@
 
   var doc = root.document;
   var frozenMins = null;
-  var pref = "auto";
+  var mode = "auto";
+  var customMins = 724;
+  var shownMins = 0;
+  var anim = 0;
+  var NOON = 724;
+  var MIDNIGHT = 0;
+
+  function clockNow() {
+    var d = new Date();
+    return d.getHours() * 60 + d.getMinutes();
+  }
 
   try {
-    var stored = root.localStorage.getItem("ink-pref");
-    if (stored === "light" || stored === "dark" || stored === "auto") pref = stored;
+    var storedMode = root.localStorage.getItem("sky-mode");
+    if (storedMode === "auto" || storedMode === "noon" || storedMode === "midnight" || storedMode === "custom") mode = storedMode;
+    var storedTime = parseInt(root.localStorage.getItem("sky-time") || "", 10);
+    if (storedTime >= 0 && storedTime < 1440) customMins = storedTime;
   } catch (err) {
-    pref = "auto";
+    mode = "auto";
   }
 
   try {
@@ -393,10 +405,21 @@
     frozenMins = null;
   }
 
-  function minutesNow() {
+  function targetMinutes() {
     if (frozenMins !== null) return frozenMins;
-    var d = new Date();
-    return d.getHours() * 60 + d.getMinutes();
+    if (mode === "noon") return NOON;
+    if (mode === "midnight") return MIDNIGHT;
+    if (mode === "custom") return customMins;
+    return clockNow();
+  }
+
+  function saveMode() {
+    try {
+      root.localStorage.setItem("sky-mode", mode);
+      root.localStorage.setItem("sky-time", String(customMins));
+    } catch (err) {
+      /* private mode */
+    }
   }
 
   function viewport() {
@@ -412,7 +435,7 @@
   function paint(result) {
     var el = doc.documentElement;
     el.dataset.ink = result.text;
-    el.dataset.inkPref = pref;
+    el.dataset.skyMode = mode;
     el.style.setProperty("--sky-zenith", rgbToHex(result.zenith));
     el.style.setProperty("--sky-mid", rgbToHex(result.mid));
     el.style.setProperty("--sky-horizon", rgbToHex(result.horizon));
@@ -431,7 +454,7 @@
   }
 
   function paintChrome() {
-    var info = chrome(minutesNow());
+    var info = chrome(Math.round(shownMins) % 1440);
     var greet = doc.getElementById("greet");
     var time = doc.getElementById("clock-time");
     var period = doc.getElementById("clock-period");
@@ -443,76 +466,113 @@
     if (period) period.textContent = info.period;
   }
 
+  function reducedMotion() {
+    return root.matchMedia && root.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  }
+
   function apply() {
     var size = viewport();
-    var result = resolve(minutesNow(), size[0], size[1], pref === "auto" ? null : pref);
+    var mins = ((Math.round(shownMins) % 1440) + 1440) % 1440;
+    var previous = last && last.text;
+    var result = resolve(mins, size[0], size[1], null);
     paint(result);
     paintChrome();
+    if (previous && previous !== result.text) root.dispatchEvent(new Event("inkchange"));
+    root.dispatchEvent(new CustomEvent("skychange"));
   }
 
-  function setPref(next) {
-    if (next !== "light" && next !== "dark" && next !== "auto") return;
-    pref = next;
-    try {
-      root.localStorage.setItem("ink-pref", next);
-    } catch (err) {
-      /* private mode */
+  function stopTween() {
+    if (anim) root.cancelAnimationFrame(anim);
+    anim = 0;
+  }
+
+  function animateTo(to, wrapForward) {
+    stopTween();
+    var from = shownMins;
+    var delta = to - from;
+    if (wrapForward && delta < 0) delta += 1440;
+    if (!delta || reducedMotion()) {
+      shownMins = to;
+      apply();
+      return;
     }
-    apply();
-    root.dispatchEvent(new Event("inkchange"));
+    var dur = Math.min(1100, 320 + Math.abs(delta) * 0.45);
+    var t0 = root.performance.now();
+    var step = function (now) {
+      var u = Math.min(1, (now - t0) / dur);
+      var e = u < 0.5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2;
+      shownMins = (from + delta * e) % 1440;
+      if (shownMins < 0) shownMins += 1440;
+      apply();
+      if (u < 1) anim = root.requestAnimationFrame(step);
+      else {
+        anim = 0;
+        shownMins = to;
+        apply();
+      }
+    };
+    anim = root.requestAnimationFrame(step);
   }
 
+  function setMode(next) {
+    if (next !== "auto" && next !== "noon" && next !== "midnight" && next !== "custom") return;
+    frozenMins = null;
+    mode = next;
+    saveMode();
+    animateTo(targetMinutes(), true);
+  }
+
+  function setTime(mins, scrub) {
+    var next = Math.max(0, Math.min(1439, Math.round(mins)));
+    frozenMins = null;
+    mode = "custom";
+    customMins = next;
+    saveMode();
+    if (scrub) {
+      stopTween();
+      shownMins = next;
+      apply();
+      return;
+    }
+    animateTo(next, false);
+  }
+
+  shownMins = targetMinutes();
   apply();
 
-  var skyLive = false;
-
-  function armLive() {
-    if (root.matchMedia && root.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    skyLive = true;
-    root.requestAnimationFrame(function () {
-      doc.documentElement.classList.add("sky-live");
-    });
-  }
-
   if (doc.readyState === "loading") {
-    doc.addEventListener("DOMContentLoaded", function () {
-      paintChrome();
-      armLive();
-    });
-  } else {
-    paintChrome();
-    armLive();
+    doc.addEventListener("DOMContentLoaded", paintChrome);
   }
 
   root.addEventListener("resize", function () {
     apply();
   });
 
-  if (frozenMins === null) {
-    root.setInterval(apply, 30000);
-  }
+  root.setInterval(function () {
+    if (mode !== "auto" || frozenMins !== null || anim) return;
+    var now = clockNow();
+    if (now === Math.round(shownMins) % 1440) return;
+    shownMins = now;
+    apply();
+  }, 30000);
 
   function restoreSky() {
-    var el = doc.documentElement;
-    el.classList.remove("sky-live");
     apply();
-    if (!skyLive) return;
-    root.requestAnimationFrame(function () {
-      el.classList.add("sky-live");
-    });
   }
   doc.addEventListener("astro:after-swap", restoreSky);
   doc.addEventListener("astro:page-load", restoreSky);
 
   root.__sky = {
-    setPref: setPref,
+    setMode: setMode,
+    setTime: setTime,
     apply: apply,
     state: function () {
       return {
+        mode: mode,
+        minutes: ((Math.round(shownMins) % 1440) + 1440) % 1440,
+        custom: customMins,
         ink: last && last.text,
-        pref: pref,
-        minContrast: last && last.minContrast,
-        frozen: frozenMins
+        minContrast: last && last.minContrast
       };
     }
   };
