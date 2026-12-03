@@ -431,17 +431,16 @@
     }
   }
   function saveMode(immediate) {
-    if (!immediate) {
-      if (saveTimer) return;
-      saveTimer = root.setTimeout(function () {
-        saveTimer = 0;
-        writeMode();
-      }, 280);
-      return;
-    }
     if (saveTimer) root.clearTimeout(saveTimer);
     saveTimer = 0;
-    writeMode();
+    if (immediate) {
+      writeMode();
+      return;
+    }
+    saveTimer = root.setTimeout(function () {
+      saveTimer = 0;
+      writeMode();
+    }, 280);
   }
 
   var viewW = root.innerWidth || 1440;
@@ -608,12 +607,15 @@
   });
 
   root.setInterval(function () {
-    if (mode !== "auto" || frozenMins !== null || anim) return;
+    if (doc.hidden || mode !== "auto" || frozenMins !== null || anim) return;
     var now = clockNow();
     if (now === Math.round(shownMins) % 1440) return;
     shownMins = now;
     apply();
   }, 30000);
+  doc.addEventListener("visibilitychange", function () {
+    if (doc.hidden) stopTween();
+  });
 
   function restoreSky() {
     greetEl = timeEl = periodEl = null;

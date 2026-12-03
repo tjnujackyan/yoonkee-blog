@@ -26,10 +26,6 @@ function nightT(mins) {
 export function mountCelestial(signal) {
   const root = document.querySelector("[data-celestial]");
   if (!root) return;
-  const sun = root.querySelector(".sun");
-  const moon = root.querySelector(".moon");
-  const clouds = [...root.querySelectorAll(".cloud")];
-  const stars = root.querySelector(".stars");
   let frame = 0;
 
   let width = window.innerWidth;
@@ -65,13 +61,13 @@ export function mountCelestial(signal) {
     root.style.setProperty("--my", `${(0.05 + (1 - Math.sin(nt * Math.PI)) * 0.08) * height}px`);
     root.style.setProperty("--mo", night.toFixed(3));
     root.style.setProperty("--star-o", night.toFixed(3));
-    clouds.forEach((cloud, i) => {
-      const speed = [26, 42, 18][i];
-      const phase = [0.05, 0.4, 0.72][i];
+    const speeds = [26, 42, 18];
+    const phases = [0.05, 0.4, 0.72];
+    for (let i = 0; i < 3; i += 1) {
       const span = width + widths[i] + 80;
-      const x = ((phase + drift / speed) % 1) * span - widths[i];
-      cloud.style.setProperty("--x", `${x}px`);
-    });
+      const x = ((phases[i] + drift / speeds[i]) % 1) * span - widths[i];
+      root.style.setProperty(`--c${i + 1}`, `${x}px`);
+    }
   };
 
   const loop = (now) => {
@@ -92,7 +88,11 @@ export function mountCelestial(signal) {
   };
 
   start();
-  window.addEventListener("resize", () => place(performance.now()), { signal });
+  window.addEventListener("resize", () => {
+    width = window.innerWidth;
+    height = window.innerHeight;
+    place(performance.now());
+  }, { signal });
   window.addEventListener("skychange", () => {
     if (document.hidden || matchMedia("(prefers-reduced-motion: reduce)").matches) place(performance.now());
   }, { signal });

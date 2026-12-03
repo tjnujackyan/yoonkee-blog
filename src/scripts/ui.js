@@ -83,7 +83,7 @@ function setupSkyControl(nav, signal) {
       return;
     }
     const box = opener.getBoundingClientRect();
-    const width = Math.min(320, window.innerWidth - 24);
+    const width = Math.min(pop.offsetWidth || 420, window.innerWidth - 24);
     const left = Math.min(window.innerWidth - width - 12, Math.max(12, box.right - width));
     let top = box.bottom + 10;
     const height = pop.offsetHeight || 220;
@@ -99,6 +99,8 @@ function setupSkyControl(nav, signal) {
     if (document.activeElement !== slider) {
       slider.value = String(state.minutes);
     }
+    const max = Number(slider.max) || 1439;
+    slider.parentElement?.style.setProperty("--p", String(Number(slider.value) / max));
     slider.setAttribute("aria-valuenow", String(state.minutes));
     const info = window.__SKY_ENGINE__?.chrome?.(state.minutes);
     const label = info ? `${info.clock} · ${info.period}` : clockLabel(state.minutes);
