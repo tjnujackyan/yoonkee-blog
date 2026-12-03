@@ -14,7 +14,7 @@ export const site = {
   author: {
     name: "Jason Yan",
     /** 换成你的 GitHub 用户名。示例文章和项目里的仓库名也会跟着变。 */
-    github: "jasonyan",
+    github: "tjnujackyan",
     email: "hello@example.com",
     initials: "JY",
     /** 关于页和首页用的自我介绍。 */
@@ -22,7 +22,7 @@ export const site = {
     location: "某个时区里的书桌",
   },
   social: {
-    github: "https://github.com/jasonyan",
+    github: "https://github.com/tjnujackyan",
     email: "mailto:hello@example.com",
   },
   /**
@@ -30,10 +30,10 @@ export const site = {
    * https://giscus.app 选好仓库后，把 repo / repoId / category / categoryId 填进来。
    */
   giscus: {
-    repo: "",
-    repoId: "",
-    category: "",
-    categoryId: "",
+    repo: "tjnujackyan/yoonkee-blog",
+    repoId: "R_kgDOWFZh9g",
+    category: "Announcements",
+    categoryId: "DIC_kwDOWFZh9s4DMkWC",
     mapping: "pathname",
     lang: "zh-CN",
   },
