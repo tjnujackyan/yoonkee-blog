@@ -44,7 +44,7 @@ function tick(time) {
       s.velocity = 0;
       moving.delete(s);
     }
-    s.paint(s.value);
+    s.paint(s.value, s.velocity);
   }
   if (moving.size) frame = requestAnimationFrame(tick);
 }
@@ -58,7 +58,7 @@ export function createSpring(value, stiffness, damping, paint) {
         s.value = target;
         s.velocity = 0;
         moving.delete(s);
-        paint(target);
+        paint(target, 0);
         return;
       }
       moving.add(s);

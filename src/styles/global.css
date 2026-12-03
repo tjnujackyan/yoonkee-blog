@@ -1263,7 +1263,7 @@ html[data-ink="light"] .liquid {
   opacity: 1;
   scale: 1;
 }
-.search-grab { display: none; }
+.search-grab { display: none; touch-action: none; }
 .search-field {
   display: flex;
   align-items: center;

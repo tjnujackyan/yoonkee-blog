@@ -42,11 +42,11 @@ function clockLabel(mins) {
 }
 
 function springIndicator(pill, container) {
-  const x = createSpring(0, 170, 16, (value) => {
+  let width = 0;
+  const x = createSpring(0, 170, 16, (value, velocity) => {
     pill.style.translate = `${value}px 0`;
-  });
-  const w = createSpring(0, 120, 15, (value) => {
-    pill.style.width = `${Math.max(0, value)}px`;
+    const stretch = Math.min(22, Math.abs(velocity || 0) * 0.045);
+    pill.style.width = `${Math.max(0, width + stretch)}px`;
   });
   return (link, instant) => {
     if (!link) {
@@ -57,8 +57,9 @@ function springIndicator(pill, container) {
     const box = link.getBoundingClientRect();
     const parent = container.getBoundingClientRect();
     const border = parseFloat(getComputedStyle(container).borderLeftWidth) || 0;
+    width = box.width;
     x.set(box.left - parent.left - border, instant);
-    w.set(box.width, instant);
+    if (instant) pill.style.width = `${width}px`;
   };
 }
 
