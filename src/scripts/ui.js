@@ -13,20 +13,28 @@ function moveBox(indicator, button, container) {
   indicator.style.transform = `translateX(${x}px)`;
 }
 
-function setupNav() {
+function setupNav(signal) {
   const nav = document.querySelector("[data-nav]");
   if (!nav) return;
   const links = [...nav.querySelectorAll(".nav-links a")];
   const pill = nav.querySelector("[data-nav-pill]");
   const group = nav.querySelector(".nav-links");
   if (!links.length || !pill || !group) return;
-  const current = nav.querySelector(".nav-links a[aria-current='page']") || links[0];
-  const place = (link) => moveBox(pill, link, group);
-  place(current);
-  window.addEventListener("load", () => place(current));
-  links.forEach((link) => link.addEventListener("mouseenter", () => place(link)));
-  group.addEventListener("mouseleave", () => place(current));
-  window.addEventListener("resize", () => place(current));
+  const current = nav.querySelector(".nav-links a[aria-current='page']");
+  const place = (link, immediate) => {
+    if (!link) {
+      pill.hidden = true;
+      return;
+    }
+    if (immediate) pill.style.transition = "none";
+    moveBox(pill, link, group);
+    if (immediate) requestAnimationFrame(() => { pill.style.transition = ""; });
+  };
+  place(current, true);
+  window.addEventListener("load", () => place(current, true), { signal });
+  links.forEach((link) => link.addEventListener("mouseenter", () => place(link), { signal }));
+  group.addEventListener("mouseleave", () => place(current), { signal });
+  window.addEventListener("resize", () => place(current, true), { signal });
 
   const menu = document.getElementById("ink-menu");
   const opener = nav.querySelector("[data-ink-open]");
@@ -37,38 +45,39 @@ function setupNav() {
     });
   };
   syncChecks();
-  window.addEventListener("inkchange", syncChecks);
+  window.addEventListener("inkchange", syncChecks, { signal });
   opener?.addEventListener("click", () => {
     if (!menu) return;
     const open = menu.hasAttribute("hidden");
     menu.toggleAttribute("hidden", !open);
     opener.setAttribute("aria-expanded", open ? "true" : "false");
     if (open) menu.querySelector("[aria-checked='true']")?.focus();
-  });
+  }, { signal });
   menu?.querySelectorAll("[data-pref]").forEach((button) => {
     button.addEventListener("click", () => {
       window.__sky?.setPref(button.dataset.pref);
       menu.hidden = true;
       opener?.setAttribute("aria-expanded", "false");
       syncChecks();
-    });
+    }, { signal });
   });
   document.addEventListener("click", (event) => {
     if (!menu || menu.hidden) return;
     if (menu.contains(event.target) || opener?.contains(event.target)) return;
     menu.hidden = true;
     opener?.setAttribute("aria-expanded", "false");
-  });
+  }, { signal });
   document.addEventListener("keydown", (event) => {
     if (event.key === "Escape" && menu && !menu.hidden) {
+      event.stopPropagation();
       menu.hidden = true;
       opener?.setAttribute("aria-expanded", "false");
       opener?.focus();
     }
-  });
+  }, { signal });
 }
 
-function setupReveal() {
+function setupReveal(signal) {
   if (reduced()) return;
   document.querySelectorAll("[data-stagger]").forEach((group) => {
     [...group.children].forEach((child, index) => {
@@ -88,9 +97,10 @@ function setupReveal() {
     { threshold: 0.16 },
   );
   nodes.forEach((node) => observer.observe(node));
+  signal.addEventListener("abort", () => observer.disconnect());
 }
 
-function setupProgress() {
+function setupProgress(signal) {
   const bar = document.querySelector(".read-progress span");
   const article = document.querySelector("[data-progress]");
   if (!bar || !article) return;
@@ -102,11 +112,11 @@ function setupProgress() {
     bar.style.transform = `scaleX(${value})`;
   };
   tick();
-  document.addEventListener("scroll", tick, { passive: true });
-  window.addEventListener("resize", tick);
+  document.addEventListener("scroll", tick, { passive: true, signal });
+  window.addEventListener("resize", tick, { signal });
 }
 
-function setupToc() {
+function setupToc(signal) {
   document.querySelectorAll("[data-toc]").forEach((toc) => {
     const links = [...toc.querySelectorAll("a")];
     const bar = toc.querySelector(".toc-bar");
@@ -128,7 +138,7 @@ function setupToc() {
       if (current) place(current.id);
     };
     onScroll();
-    document.addEventListener("scroll", onScroll, { passive: true });
+    document.addEventListener("scroll", onScroll, { passive: true, signal });
   });
 }
 
@@ -148,7 +158,7 @@ async function copyText(text) {
   }
 }
 
-function setupCopy() {
+function setupCopy(signal) {
   document.querySelectorAll(".copy").forEach((button) => {
     if (button.dataset.bound) return;
     button.dataset.bound = "1";
@@ -160,7 +170,7 @@ function setupCopy() {
       await copyText(text);
       button.classList.add("is-done");
       window.setTimeout(() => button.classList.remove("is-done"), 1600);
-    });
+    }, { signal });
   });
   document.querySelectorAll("[data-copy-link]").forEach((button) => {
     button.addEventListener("click", async () => {
@@ -171,11 +181,11 @@ function setupCopy() {
       window.setTimeout(() => {
         if (label && previous) label.textContent = previous;
       }, 1600);
-    });
+    }, { signal });
   });
 }
 
-function setupFilters() {
+function setupFilters(signal) {
   const bar = document.querySelector("[data-filters]");
   if (!bar) return;
   const indicator = bar.querySelector(".filter-indicator");
@@ -195,42 +205,96 @@ function setupFilters() {
       else card.removeAttribute("hidden");
     });
   };
-  buttons.forEach((button) => button.addEventListener("click", () => apply(button.dataset.filter || "all")));
+  buttons.forEach((button) => button.addEventListener("click", () => apply(button.dataset.filter || "all"), { signal }));
+  if (indicator) indicator.style.transition = "none";
   apply("all");
+  requestAnimationFrame(() => {
+    if (indicator) indicator.style.transition = "";
+  });
   window.addEventListener("resize", () => {
     const active = buttons.find((button) => button.getAttribute("aria-pressed") === "true");
     if (active) place(active);
-  });
+  }, { signal });
 }
 
-function setupVideo() {
+function frameIsFlat(video) {
+  try {
+    const canvas = document.createElement("canvas");
+    canvas.width = 12;
+    canvas.height = 12;
+    const ctx = canvas.getContext("2d", { willReadFrequently: true });
+    if (!ctx) return false;
+    ctx.drawImage(video, 0, 0, 12, 12);
+    const data = ctx.getImageData(0, 0, 12, 12).data;
+    let min = 255;
+    let max = 0;
+    for (let i = 0; i < data.length; i += 4) {
+      const y = data[i] * 0.299 + data[i + 1] * 0.587 + data[i + 2] * 0.114;
+      if (y < min) min = y;
+      if (y > max) max = y;
+    }
+    return max - min < 12;
+  } catch {
+    return false;
+  }
+}
+
+function setupVideo(signal) {
   const dialog = document.getElementById("video-dialog");
   const video = dialog?.querySelector("video");
-  if (!dialog || !video) return;
-  document.querySelectorAll("[data-play]").forEach((button) => {
-    button.addEventListener("click", (event) => {
-      event.preventDefault();
-      event.stopPropagation();
-      video.poster = button.dataset.poster || "";
-      video.src = button.dataset.play || "";
-      dialog.showModal();
-      video.play().catch(() => {});
-    });
-  });
+  const fallback = dialog?.querySelector("[data-video-fallback]");
+  const poster = dialog?.querySelector("[data-video-poster]");
+  if (!dialog || !video || !fallback || !poster) return;
+
+  const showPoster = (button) => {
+    video.hidden = true;
+    fallback.hidden = false;
+    poster.src = button.dataset.poster || "";
+    poster.alt = "";
+  };
   const close = () => {
     video.pause();
     video.removeAttribute("src");
     video.load();
-    dialog.close();
+    if (dialog.open) dialog.close();
   };
-  dialog.querySelector("[data-video-close]")?.addEventListener("click", close);
+
+  document.querySelectorAll("[data-play]").forEach((button) => {
+    button.addEventListener("click", (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      showPoster(button);
+      video.poster = button.dataset.poster || "";
+      video.src = button.dataset.play || "";
+      dialog.showModal();
+      const reveal = () => {
+        if (frameIsFlat(video) || !Number.isFinite(video.duration) || video.duration < 0.4) {
+          video.pause();
+          video.removeAttribute("src");
+          video.load();
+          showPoster(button);
+          return;
+        }
+        video.hidden = false;
+        fallback.hidden = true;
+        video.play().catch(() => {});
+      };
+      video.addEventListener("loadeddata", reveal, { once: true });
+      video.addEventListener("error", () => showPoster(button), { once: true });
+    }, { signal });
+  });
+  dialog.querySelector("[data-video-close]")?.addEventListener("click", close, { signal });
   dialog.addEventListener("close", () => {
     video.pause();
     video.removeAttribute("src");
-  });
+  }, { signal });
   dialog.addEventListener("click", (event) => {
     if (event.target === dialog) close();
-  });
+  }, { signal });
+  dialog.addEventListener("cancel", (event) => {
+    event.preventDefault();
+    close();
+  }, { signal });
 }
 
 let pagefind;
@@ -253,7 +317,46 @@ async function ensureSearch() {
 function excerptText(html) {
   const box = document.createElement("div");
   box.innerHTML = html || "";
-  return box.textContent || "";
+  return (box.textContent || "").replace(/\s+/g, " ").trim();
+}
+
+function cleanClause(part) {
+  let value = part.replace(/\s+/g, " ").trim();
+  for (let i = 0; i < 4; i += 1) {
+    const next = value
+      .replace(/^(←\s*)?全部文章\s*/, "")
+      .replace(/^(全部分类|全部标签|视频演示|学习笔记)\s*/, "")
+      .replace(/^\d{4}\s*年\s*\d{1,2}\s*月\s*\d{1,2}\s*日\s*/, "")
+      .replace(/^\d+\s*分钟阅读\s*/, "")
+      .replace(/^[·|★→\s]+/, "")
+      .trim();
+    if (next === value) break;
+    value = next;
+  }
+  return value;
+}
+
+function tidyExcerpt(html, query) {
+  const text = excerptText(html)
+    .replace(/TypeScript(?=[A-Z\u4e00-\u9fff])/g, "TypeScript ")
+    .replace(/GitHub(?=[A-Z\u4e00-\u9fff])/g, "GitHub ")
+    .replace(/([A-Za-z0-9])([\u4e00-\u9fff])/g, "$1 $2")
+    .replace(/([\u4e00-\u9fff])([A-Za-z])/g, "$1 $2");
+  if (!text) return "";
+  const needle = query.trim().toLowerCase();
+  const han = (value) => (value.match(/[\u4e00-\u9fff]/g) || []).length;
+  const sentences = text
+    .split(/(?<=[。！？.])\s*/)
+    .map(cleanClause)
+    .filter((part) => han(part) >= 8);
+  const hit = sentences.find((part) => needle && part.toLowerCase().includes(needle));
+  let chosen = hit || sentences[0] || "";
+  if (!chosen) {
+    const at = needle ? text.toLowerCase().indexOf(needle) : 0;
+    chosen = cleanClause(text.slice(Math.max(0, at), Math.max(0, at) + 72));
+  }
+  if (chosen.length > 84) chosen = `${chosen.slice(0, 82)}…`;
+  return chosen;
 }
 
 async function runQuery(query) {
@@ -266,7 +369,7 @@ async function runQuery(query) {
     return rows.map((row) => ({
       url: row.url,
       title: row.meta?.title || row.url,
-      excerpt: row.excerpt || "",
+      excerpt: tidyExcerpt(row.excerpt || "", q),
       kind: row.meta?.kind || "页面",
     }));
   }
@@ -278,12 +381,12 @@ async function runQuery(query) {
     .map((item) => ({
       url: item.url,
       title: item.title,
-      excerpt: item.text.slice(0, 110),
+      excerpt: tidyExcerpt(item.text.slice(0, 280), q),
       kind: item.kind,
     }));
 }
 
-function setupSearch() {
+function setupSearch(signal) {
   const dialog = document.getElementById("search-dialog");
   const input = dialog?.querySelector("input");
   const list = dialog?.querySelector(".search-results");
@@ -320,8 +423,7 @@ function setupSearch() {
       const title = document.createElement("strong");
       title.textContent = row.title;
       const text = document.createElement("p");
-      if (row.excerpt.includes("<mark>")) text.innerHTML = row.excerpt;
-      else text.textContent = excerptText(row.excerpt);
+      text.textContent = row.excerpt;
       link.append(kicker, title, text);
       item.append(link);
       list.append(item);
@@ -347,15 +449,24 @@ function setupSearch() {
     input.focus();
   };
 
-  document.querySelectorAll("[data-search-open]").forEach((button) => button.addEventListener("click", open));
+  document.querySelectorAll("[data-search-open]").forEach((button) => button.addEventListener("click", open, { signal }));
   document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && dialog.open) {
+      event.preventDefault();
+      event.stopPropagation();
+      dialog.close();
+      return;
+    }
     if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
       event.preventDefault();
       if (dialog.open) dialog.close();
       else open();
     }
-  });
-  input.addEventListener("input", search);
+  }, { capture: true, signal });
+  input.addEventListener("input", () => {
+    if (hint) hint.hidden = input.value.trim().length > 0;
+    search();
+  }, { signal });
   input.addEventListener("keydown", (event) => {
     if (event.isComposing) return;
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
@@ -369,22 +480,23 @@ function setupSearch() {
       event.preventDefault();
       location.href = rows[active].url;
     }
-  });
+  }, { signal });
   form?.addEventListener("submit", (event) => {
     event.preventDefault();
     if (rows[active]) location.href = rows[active].url;
-  });
+  }, { signal });
   hint?.querySelectorAll("[data-fill]").forEach((button) => {
     button.addEventListener("click", () => {
       input.value = button.dataset.fill || "";
+      hint.hidden = true;
       search();
       input.focus();
-    });
+    }, { signal });
   });
   if (document.querySelector("[data-open-search]")) open();
 }
 
-function setupGiscus() {
+function setupGiscus(signal) {
   const slot = document.querySelector("[data-giscus]");
   if (!slot) return;
   const theme = () => (document.documentElement.dataset.ink === "light" ? "dark" : "light");
@@ -419,22 +531,29 @@ function setupGiscus() {
     { rootMargin: "240px" },
   );
   observer.observe(slot);
+  signal.addEventListener("abort", () => observer.disconnect());
   window.addEventListener("inkchange", () => {
     const frame = document.querySelector("iframe.giscus-frame");
     frame?.contentWindow?.postMessage({ giscus: { setConfig: { theme: theme() } } }, "https://giscus.app");
-  });
+  }, { signal });
 }
 
-setupNav();
-setupReveal();
-setupProgress();
-setupToc();
-setupCopy();
-setupFilters();
-setupVideo();
-setupSearch();
-setupGiscus();
+let stopUi = () => {};
+function bootUi() {
+  stopUi();
+  const controller = new AbortController();
+  stopUi = () => controller.abort();
+  const { signal } = controller;
+  setupNav(signal);
+  setupReveal(signal);
+  setupProgress(signal);
+  setupToc(signal);
+  setupCopy(signal);
+  setupFilters(signal);
+  setupVideo(signal);
+  setupSearch(signal);
+  setupGiscus(signal);
+}
 
-window.addEventListener("inkchange", () => {
-  document.querySelectorAll("[data-nav] [aria-current='page']").forEach(() => {});
-});
+bootUi();
+document.addEventListener("astro:page-load", bootUi);

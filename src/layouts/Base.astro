@@ -3,6 +3,7 @@ import "../styles/global.css";
 import skySource from "../scripts/sky.js?raw";
 import Nav from "../components/Nav.astro";
 import Footer from "../components/Footer.astro";
+import { ClientRouter } from "astro:transitions";
 import { absoluteUrl, site } from "../config";
 
 interface Props {
@@ -41,6 +42,7 @@ const umamiOn = Boolean(site.umami.scriptUrl && site.umami.websiteId);
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <ClientRouter />
     <title>{fullTitle}</title>
     <meta name="description" content={description} />
     <link rel="canonical" href={canonical} />
@@ -68,6 +70,8 @@ const umamiOn = Boolean(site.umami.scriptUrl && site.umami.websiteId);
     {
       umamiOn && (
         <script is:inline define:vars={{ src: site.umami.scriptUrl, id: site.umami.websiteId }}>
+          if (!window.__umamiLoaded) {
+          window.__umamiLoaded = true;
           if (navigator.doNotTrack !== "1" && window.doNotTrack !== "1") {
             const s = document.createElement("script");
             s.defer = true;
@@ -76,13 +80,14 @@ const umamiOn = Boolean(site.umami.scriptUrl && site.umami.websiteId);
             s.dataset.doNotTrack = "true";
             document.head.appendChild(s);
           }
+          }
         </script>
       )
     }
   </head>
   <body>
     <a class="skip" href="#content">跳到正文</a>
-    <div class="sky" aria-hidden="true">
+    <div class="sky" transition:persist="sky" aria-hidden="true">
       <div class="sky-base"></div>
       <div class="sky-sun"></div>
     </div>
@@ -113,7 +118,11 @@ const umamiOn = Boolean(site.umami.scriptUrl && site.umami.websiteId);
 
     <dialog class="video-dialog" id="video-dialog" aria-label="演示视频">
       <button class="video-close" type="button" data-video-close>关闭</button>
-      <video controls playsinline preload="none"></video>
+      <div class="video-fallback" data-video-fallback hidden>
+        <img data-video-poster alt="" width="1200" height="750" />
+        <p>这段演示还没录好。</p>
+      </div>
+      <video controls playsinline preload="metadata" hidden></video>
     </dialog>
 
     <script>

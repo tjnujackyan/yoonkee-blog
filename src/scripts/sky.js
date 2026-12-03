@@ -150,11 +150,18 @@
     }
     var u = span === 0 ? 0 : smooth(dist / span);
     var prefer = u < 0.5 ? a.prefer : b.prefer;
+    var mixU = u;
+    if (prefer === "dark") {
+      var aL = luminance(a.zenith);
+      var bL = luminance(b.zenith);
+      if (bL + 0.05 < aL) mixU = u * 0.36;
+      else if (aL + 0.05 < bL) mixU = 1 - (1 - u) * 0.36;
+    }
     return {
       prefer: prefer,
-      zenith: escapeStop(mix(a.zenith, b.zenith, u), prefer),
-      mid: escapeStop(mix(a.mid, b.mid, u), prefer),
-      horizon: escapeStop(mix(a.horizon, b.horizon, u), prefer),
+      zenith: escapeStop(mix(a.zenith, b.zenith, mixU), prefer),
+      mid: escapeStop(mix(a.mid, b.mid, mixU), prefer),
+      horizon: escapeStop(mix(a.horizon, b.horizon, mixU), prefer),
       sun: mix(a.sun, b.sun, u),
       sunA: a.sunA + (b.sunA - a.sunA) * u,
       sunX: a.sunX + (b.sunX - a.sunX) * u,
@@ -272,16 +279,25 @@
     return dark.worst >= light.worst ? dark : light;
   }
 
+  var DAY = KEYFRAMES.filter(function (k) { return k.t === 724; })[0];
+
   function harden(frame, w, h, lock) {
     var report = evaluate(frame, w, h, lock || null);
     var text = lock || report.text;
     var guard = 0;
-    while (report.worst < 4.6 && guard < 12) {
-      var dir = text === "light" ? -1 : 1;
-      frame.zenith = pushRgb(frame.zenith, dir, 0.2);
-      frame.mid = pushRgb(frame.mid, dir, 0.2);
-      frame.horizon = pushRgb(frame.horizon, dir, 0.2);
-      frame.sunA = text === "light" ? frame.sunA * 0.62 : Math.min(1, frame.sunA);
+    while ((report.worst < 4.6 || (text === "dark" && luminance(frame.zenith) < 0.45)) && guard < 14) {
+      if (text === "dark") {
+        frame.zenith = mix(frame.zenith, DAY.zenith, 0.42);
+        frame.mid = mix(frame.mid, DAY.mid, 0.42);
+        frame.horizon = mix(frame.horizon, DAY.horizon, 0.42);
+        frame.sun = mix(frame.sun, DAY.sun, 0.42);
+        frame.sunA = frame.sunA + (DAY.sunA - frame.sunA) * 0.42;
+      } else {
+        frame.zenith = pushRgb(frame.zenith, -1, 0.2);
+        frame.mid = pushRgb(frame.mid, -1, 0.2);
+        frame.horizon = pushRgb(frame.horizon, -1, 0.2);
+        frame.sunA = frame.sunA * 0.62;
+      }
       report = evaluate(frame, w, h, text);
       guard++;
     }
@@ -350,6 +366,7 @@
   };
 
   if (!root.document) return;
+  if (root.__sky) return;
 
   var doc = root.document;
   var frozenMins = null;
@@ -447,8 +464,11 @@
 
   apply();
 
+  var skyLive = false;
+
   function armLive() {
     if (root.matchMedia && root.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    skyLive = true;
     root.requestAnimationFrame(function () {
       doc.documentElement.classList.add("sky-live");
     });
@@ -471,6 +491,18 @@
   if (frozenMins === null) {
     root.setInterval(apply, 30000);
   }
+
+  function restoreSky() {
+    var el = doc.documentElement;
+    el.classList.remove("sky-live");
+    apply();
+    if (!skyLive) return;
+    root.requestAnimationFrame(function () {
+      el.classList.add("sky-live");
+    });
+  }
+  doc.addEventListener("astro:after-swap", restoreSky);
+  doc.addEventListener("astro:page-load", restoreSky);
 
   root.__sky = {
     setPref: setPref,
