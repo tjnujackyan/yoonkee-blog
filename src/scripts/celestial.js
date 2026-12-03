@@ -32,42 +32,45 @@ export function mountCelestial(signal) {
   const stars = root.querySelector(".stars");
   let frame = 0;
 
+  let width = window.innerWidth;
+  let height = window.innerHeight;
+  const cloudW = () => [
+    Math.min(380, width * 0.48),
+    Math.min(220, width * 0.32),
+    Math.min(240, width * 0.36),
+  ];
+  let tint = "";
+
   const place = (now) => {
     const mins = window.__sky?.state?.().minutes ?? 720;
     const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
     const alt = sunAlt(mins);
-    const w = window.innerWidth;
-    const h = window.innerHeight;
     const day = dayT(mins);
     const night = Math.min(1, Math.max(0, -alt * 1.7));
     const warm = Math.max(0, 1 - Math.max(0, alt) * 2.8);
-
     const noonT = (724 - RISE) / (SET - RISE);
     const xT = day < noonT ? (day / noonT) * 0.78 : 0.78 + ((day - noonT) / (1 - noonT)) * 0.16;
-    const sx = xT * w - 70;
-    const sy = (0.58 - Math.max(0, alt) * 0.62) * h - 40;
-    sun.style.transform = `translate3d(${sx}px, ${sy}px, 0)`;
-    sun.style.opacity = alt > 0.2 ? "1" : alt > -0.02 ? "0.85" : "0";
-    sun.style.filter = `sepia(${warm.toFixed(2)}) saturate(${(1 + warm * 0.45).toFixed(2)}) drop-shadow(0 0 28px rgba(255, 176, 90, ${(0.35 * Math.max(0, alt)).toFixed(2)}))`;
-
     const nt = nightT(mins);
-    const mx = (0.72 + Math.sin(nt * Math.PI) * 0.12) * w - 50;
-    const my = (0.05 + (1 - Math.sin(nt * Math.PI)) * 0.08) * h;
-    moon.style.transform = `translate3d(${mx}px, ${my}px, 0)`;
-    moon.style.opacity = String(night);
-    moon.style.filter = "drop-shadow(0 0 22px rgba(214, 224, 255, 0.45))";
-
-    root.dataset.tint = night > 0.55 ? "night" : warm > 0.45 ? "warm" : "day";
-    if (stars) stars.style.opacity = String(night);
-
+    const widths = cloudW();
     const drift = reduced ? mins / 18 : now / 1000;
+    const nextTint = night > 0.55 ? "night" : warm > 0.45 ? "warm" : "day";
+    if (nextTint !== tint) {
+      tint = nextTint;
+      root.dataset.tint = nextTint;
+    }
+    root.style.setProperty("--sx", `${xT * width - 70}px`);
+    root.style.setProperty("--sy", `${(0.58 - Math.max(0, alt) * 0.62) * height - 40}px`);
+    root.style.setProperty("--so", alt > 0.2 ? "1" : alt > -0.02 ? "0.85" : "0");
+    root.style.setProperty("--mx", `${(0.72 + Math.sin(nt * Math.PI) * 0.12) * width - 50}px`);
+    root.style.setProperty("--my", `${(0.05 + (1 - Math.sin(nt * Math.PI)) * 0.08) * height}px`);
+    root.style.setProperty("--mo", night.toFixed(3));
+    root.style.setProperty("--star-o", night.toFixed(3));
     clouds.forEach((cloud, i) => {
       const speed = [26, 42, 18][i];
       const phase = [0.05, 0.4, 0.72][i];
-      const y = [-36, -120, -18][i];
-      const span = w + cloud.offsetWidth + 80;
-      const x = ((phase + drift / speed) % 1) * span - cloud.offsetWidth;
-      cloud.style.transform = `translate3d(${x}px, ${y}px, 0)`;
+      const span = width + widths[i] + 80;
+      const x = ((phase + drift / speed) % 1) * span - widths[i];
+      cloud.style.setProperty("--x", `${x}px`);
     });
   };
 
@@ -125,9 +128,12 @@ export function mountCompanion(signal) {
     if (hide) hide.hidden = hidden();
     if (stage) stage.hidden = hidden();
   };
+  let shownPose = "";
   const paint = () => {
     const mins = window.__sky?.state?.().minutes ?? 720;
     const pose = forced || poseFor(mins);
+    if (pose === shownPose && !forced) return;
+    shownPose = pose;
     root.dataset.pose = pose;
     stage?.querySelectorAll("img").forEach((img) => {
       const on = img.dataset.pose === pose;

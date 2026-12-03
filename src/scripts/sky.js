@@ -421,7 +421,8 @@
     return clockNow();
   }
 
-  function saveMode() {
+  var saveTimer = 0;
+  function writeMode() {
     try {
       root.localStorage.setItem("sky-mode", mode);
       root.localStorage.setItem("sky-time", String(customMins));
@@ -429,22 +430,55 @@
       /* private mode */
     }
   }
+  function saveMode(immediate) {
+    if (!immediate) {
+      if (saveTimer) return;
+      saveTimer = root.setTimeout(function () {
+        saveTimer = 0;
+        writeMode();
+      }, 280);
+      return;
+    }
+    if (saveTimer) root.clearTimeout(saveTimer);
+    saveTimer = 0;
+    writeMode();
+  }
 
-  function viewport() {
-    var w = root.innerWidth || doc.documentElement.clientWidth || 1440;
-    var h = root.innerHeight || doc.documentElement.clientHeight || 900;
-    if (w < 320) w = 1440;
-    if (h < 320) h = 900;
-    return [w, h];
+  var viewW = root.innerWidth || 1440;
+  var viewH = root.innerHeight || 900;
+  function readViewport() {
+    viewW = root.innerWidth || 1440;
+    viewH = root.innerHeight || 900;
+    if (viewW < 320) viewW = 1440;
+    if (viewH < 320) viewH = 900;
   }
 
   var last = null;
+  var greetEl = null;
+  var timeEl = null;
+  var periodEl = null;
+  var themeEl = null;
+  var lastClock = "";
+  var lastTint = "";
+
+  function skyTint(period) {
+    if (period === "傍晚") return "warm";
+    if (period === "深夜" || period === "晚上") return "night";
+    return "day";
+  }
 
   function paint(result) {
     var el = doc.documentElement;
-    el.dataset.ink = result.text;
-    el.dataset.skyMode = mode;
-    el.style.setProperty("--sky-zenith", rgbToHex(result.zenith));
+    var zenith = rgbToHex(result.zenith);
+    if (el.dataset.ink !== result.text) el.dataset.ink = result.text;
+    if (el.dataset.skyMode !== mode) el.dataset.skyMode = mode;
+    var info = chrome(Math.round(shownMins) % 1440);
+    var tint = skyTint(info.period);
+    if (tint !== lastTint) {
+      lastTint = tint;
+      el.dataset.skyTint = tint;
+    }
+    el.style.setProperty("--sky-zenith", zenith);
     el.style.setProperty("--sky-mid", rgbToHex(result.mid));
     el.style.setProperty("--sky-horizon", rgbToHex(result.horizon));
     el.style.setProperty("--sun-rgb", result.sun.join(" "));
@@ -456,22 +490,26 @@
     el.style.setProperty("--ink-faint", rgbToHex(result.faint));
     el.style.setProperty("--btn-bg", rgbToHex(result.btnBg));
     el.style.setProperty("--btn-fg", rgbToHex(result.btnFg));
-    var theme = doc.querySelector('meta[name="theme-color"]');
-    if (theme) theme.setAttribute("content", rgbToHex(result.zenith));
+    if (!themeEl) themeEl = doc.querySelector('meta[name="theme-color"]');
+    if (themeEl && themeEl.getAttribute("content") !== zenith) themeEl.setAttribute("content", zenith);
+    if (lastClock !== info.clock) {
+      lastClock = info.clock;
+      paintChrome(info);
+    }
     last = result;
   }
 
-  function paintChrome() {
-    var info = chrome(Math.round(shownMins) % 1440);
-    var greet = doc.getElementById("greet");
-    var time = doc.getElementById("clock-time");
-    var period = doc.getElementById("clock-period");
-    if (greet) greet.textContent = info.greet;
-    if (time) {
-      time.textContent = info.clock;
-      time.setAttribute("datetime", info.stamp);
+  function paintChrome(info) {
+    info = info || chrome(Math.round(shownMins) % 1440);
+    if (!greetEl || !greetEl.isConnected) greetEl = doc.getElementById("greet");
+    if (!timeEl || !timeEl.isConnected) timeEl = doc.getElementById("clock-time");
+    if (!periodEl || !periodEl.isConnected) periodEl = doc.getElementById("clock-period");
+    if (greetEl && greetEl.textContent !== info.greet) greetEl.textContent = info.greet;
+    if (timeEl && timeEl.textContent !== info.clock) {
+      timeEl.textContent = info.clock;
+      timeEl.setAttribute("datetime", info.stamp);
     }
-    if (period) period.textContent = info.period;
+    if (periodEl && periodEl.textContent !== info.period) periodEl.textContent = info.period;
   }
 
   function reducedMotion() {
@@ -479,10 +517,9 @@
   }
 
   function apply() {
-    var size = viewport();
     var mins = ((Math.round(shownMins) % 1440) + 1440) % 1440;
     var previous = last && last.text;
-    var result = resolve(mins, size[0], size[1], null);
+    var result = resolve(mins, viewW, viewH, null);
     paint(result);
     paintChrome();
     if (previous && previous !== result.text) root.dispatchEvent(new Event("inkchange"));
@@ -526,7 +563,7 @@
     if (next !== "auto" && next !== "noon" && next !== "midnight" && next !== "custom") return;
     frozenMins = null;
     mode = next;
-    saveMode();
+    saveMode(true);
     animateTo(targetMinutes(), true);
   }
 
@@ -535,7 +572,7 @@
     frozenMins = null;
     mode = "custom";
     customMins = next;
-    saveMode();
+    saveMode(!scrub);
     if (scrub) {
       stopTween();
       shownMins = next;
@@ -546,6 +583,19 @@
   }
 
   shownMins = targetMinutes();
+  (function preloadArt(mins) {
+    var h = mins / 60;
+    var hero = h >= 6 && h < 19 ? "/art/sun.webp" : "/art/moon.webp";
+    var pose = h >= 22 || h < 5 ? "sleep" : h < 10 ? "stretch" : h < 17 ? "work" : h < 19 ? "watch" : "sit";
+    [hero, "/art/cat_" + pose + ".webp"].forEach(function (href) {
+      var link = doc.createElement("link");
+      link.rel = "preload";
+      link.as = "image";
+      link.href = href;
+      doc.head.appendChild(link);
+    });
+  })(shownMins);
+  readViewport();
   apply();
 
   if (doc.readyState === "loading") {
@@ -553,6 +603,7 @@
   }
 
   root.addEventListener("resize", function () {
+    readViewport();
     apply();
   });
 
@@ -565,6 +616,8 @@
   }, 30000);
 
   function restoreSky() {
+    greetEl = timeEl = periodEl = null;
+    lastClock = "";
     apply();
   }
   doc.addEventListener("astro:after-swap", restoreSky);
@@ -574,6 +627,7 @@
     setMode: setMode,
     setTime: setTime,
     apply: apply,
+    flushSave: function () { saveMode(true); },
     state: function () {
       return {
         mode: mode,

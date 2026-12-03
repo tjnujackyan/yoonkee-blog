@@ -100,13 +100,20 @@ function setupSkyControl(nav, signal) {
       slider.value = String(state.minutes);
     }
     slider.setAttribute("aria-valuenow", String(state.minutes));
-    slider.setAttribute("aria-valuetext", clockLabel(state.minutes));
-    if (readout) readout.textContent = clockLabel(state.minutes);
-    const active = menu.querySelector(`[data-sky-mode="${state.mode}"]`);
-    if (active) placeSeg(active, menu.hidden);
+    const info = window.__SKY_ENGINE__?.chrome?.(state.minutes);
+    const label = info ? `${info.clock} · ${info.period}` : clockLabel(state.minutes);
+    if (readout && readout.textContent !== label) readout.textContent = label;
+    slider.setAttribute("aria-valuetext", label);
+    if (state.mode !== menu.dataset.mode) {
+      menu.dataset.mode = state.mode;
+      const active = menu.querySelector(`[data-sky-mode="${state.mode}"]`);
+      if (active) placeSeg(active, false);
+    }
   };
   sync();
-  window.addEventListener("skychange", sync, { signal });
+  window.addEventListener("skychange", () => {
+    if (!menu.hidden) sync();
+  }, { signal });
   const close = (focus) => {
     if (menu.hidden) return;
     menu.classList.remove("is-open");
@@ -140,9 +147,14 @@ function setupSkyControl(nav, signal) {
   const band = createSpring(0, 280, 12, (value) => {
     if (narrow()) pop.style.translate = `0 ${value}px`;
   });
-  slider.addEventListener("pointerdown", () => slider.classList.add("is-grabbed"), { signal });
+  slider.addEventListener("pointerdown", () => {
+    slider.classList.add("is-grabbed");
+    document.documentElement.classList.add("is-scrubbing");
+  }, { signal });
   const releaseSlider = () => {
     slider.classList.remove("is-grabbed");
+    document.documentElement.classList.remove("is-scrubbing");
+    window.__sky?.flushSave?.();
     const value = Number(slider.value);
     if (value <= 1 || value >= 1438) {
       band.set(value <= 1 ? 7 : -7, true);
@@ -188,30 +200,6 @@ function setupSkyControl(nav, signal) {
   };
   pop.addEventListener("pointerup", endDrag, { signal });
   pop.addEventListener("pointercancel", endDrag, { signal });
-}
-
-function setupReveal() {
-  return;
-  if (reduced()) return;
-  document.querySelectorAll("[data-stagger]").forEach((group) => {
-    [...group.children].forEach((child, index) => {
-      if (child.classList?.contains("reveal")) child.style.transitionDelay = `${Math.min(index, 6) * 50}ms`;
-    });
-  });
-  const nodes = document.querySelectorAll(".reveal");
-  if (!nodes.length) return;
-  const observer = new IntersectionObserver(
-    (entries) => {
-      entries.forEach((entry) => {
-        if (!entry.isIntersecting) return;
-        entry.target.classList.add("in");
-        observer.unobserve(entry.target);
-      });
-    },
-    { threshold: 0.16 },
-  );
-  nodes.forEach((node) => observer.observe(node));
-  signal.addEventListener("abort", () => observer.disconnect());
 }
 
 function setupProgress(signal) {
@@ -844,8 +832,13 @@ function bootUi() {
   const controller = new AbortController();
   stopUi = () => controller.abort();
   const { signal } = controller;
+  let scrollTimer = 0;
+  window.addEventListener("scroll", () => {
+    document.documentElement.classList.add("is-scrolling");
+    window.clearTimeout(scrollTimer);
+    scrollTimer = window.setTimeout(() => document.documentElement.classList.remove("is-scrolling"), 140);
+  }, { passive: true, signal });
   setupNav(signal);
-  setupReveal(signal);
   setupProgress(signal);
   setupToc(signal);
   setupCopy(signal);

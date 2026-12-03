@@ -74,6 +74,7 @@ function host() {
 
 function attach(el, index) {
   const box = el.getBoundingClientRect();
+  if (box.width > 480 || box.height > 280) return;
   const width = Math.max(48, Math.round(box.width));
   const height = Math.max(32, Math.round(box.height));
   const radius = Math.min(parseFloat(getComputedStyle(el).borderRadius) || 24, Math.min(width, height) / 2);
