@@ -1,0 +1,12 @@
+{
+  "name": "yoonkee-blog",
+  "compatibility_date": "2026-12-03",
+  "assets": {
+    "directory": "./dist",
+    // build.format is unset, so Astro's default is "directory" (dist/<route>/index.html).
+    // trailingSlash is "never": serve those files at /route and redirect /route/ to /route.
+    "html_handling": "drop-trailing-slash",
+    // Unknown paths serve Astro's dist/404.html with status 404.
+    "not_found_handling": "404-page"
+  }
+}

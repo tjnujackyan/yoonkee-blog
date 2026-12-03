@@ -34,15 +34,21 @@ pnpm build
 
 ## 部署
 
-站点地址是 https://yoonkee.com ，已经写在 `src/config.ts` 的 `url` 里。不要在这个仓库里自动部署。
+站点地址是 https://yoonkee.com ，已经写在 `src/config.ts` 的 `url` 里。
 
-Cloudflare Pages：
+Cloudflare 用 Workers Builds。根目录的 [`wrangler.jsonc`](wrangler.jsonc) 把构建结果发布成只含静态资源的 Worker（没有 Worker 脚本）。`assets.directory` 是 `./dist`。Astro 没有设置 `build.format`，默认是 `directory`，页面在 `dist/<路径>/index.html`；`trailingSlash` 是 `never`，所以 `html_handling` 用 `drop-trailing-slash`：不带末尾斜杠的地址直接返回页面，带斜杠的会跳过去。`not_found_handling` 是 `404-page`，未知路径用 Astro 生成的 `404.html`。
 
-- 构建命令：`pnpm build`
-- 输出目录：`dist`
-- Node 版本：22
+在 Cloudflare 的构建设置里填：
 
-静态多页站点，不需要重写规则。Pagefind 的文件会一起出现在 `dist/pagefind/`。Vercel 用同一套命令、目录和 Node 版本。
+- 构建命令：`pnpm run build`
+- 部署命令：`npx wrangler deploy`
+- 环境变量：`NODE_VERSION=22`
+
+`npx` 会临时拉取 wrangler，这个仓库不把它列为依赖。Pagefind 的文件会一起出现在 `dist/pagefind/`。
+
+域名加在这个 Worker 的 Settings > Domains & Routes 里的 Custom domains。
+
+Vercel 用构建命令 `pnpm run build`、输出目录 `dist`、Node 22。
 
 ## 你需要填的配置
 
