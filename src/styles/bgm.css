@@ -1,0 +1,560 @@
+/* ──── 左下角三态液态玻璃灵动胶囊播放器（idle 圆钮 / expanded 歌名胶囊 / compact 声波圆珠） ──── */
+
+.bgm-root {
+  position: fixed;
+  left: 20px;
+  bottom: 20px;
+  z-index: 65;
+  color: var(--ink);
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.bgm-backdrop[hidden],
+.bgm-pop[hidden] {
+  display: none !important;
+}
+
+.bgm-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  border: 0;
+  background: transparent;
+}
+
+/* ──── 1. 三态灵动胶囊本体 ──── */
+.bgm-pill {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  height: 40px;
+  max-width: 40px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background-color: var(--nav-bg);
+  overflow: hidden;
+  transition:
+    max-width 0.46s cubic-bezier(0.22, 1, 0.36, 1),
+    padding 0.38s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.28s var(--ease-out);
+}
+
+/* 展开态（播放初 4s / 悬停唤醒 / 浮层打开时） */
+.bgm-root[data-state="expanded"] .bgm-pill,
+.bgm-root.is-open .bgm-pill {
+  max-width: 214px;
+  padding: 0 6px;
+}
+
+/* 圆珠态环形进度丝线（仅在 compact 圆珠态显现） */
+.bgm-ring {
+  position: absolute;
+  inset: 0;
+  width: 40px;
+  height: 40px;
+  pointer-events: none;
+  opacity: 0;
+  rotate: -90deg;
+  transition: opacity 0.25s var(--ease-out);
+}
+.bgm-ring circle {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-dasharray: 116.24;
+  stroke-dashoffset: calc(116.24 * (1 - var(--bgm-p, 0)));
+  opacity: 0.55;
+}
+.bgm-root[data-state="compact"]:not(.is-open) .bgm-ring {
+  opacity: 1;
+}
+
+/* 胶囊底部极细线性进度丝线（仅在 expanded 胶囊态显现） */
+.bgm-pill-line {
+  position: absolute;
+  left: 14px;
+  right: 14px;
+  bottom: 0;
+  height: 1.5px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ink) 10%, transparent);
+  overflow: hidden;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.25s var(--ease-out);
+}
+.bgm-pill-line::after {
+  content: "";
+  display: block;
+  height: 100%;
+  width: calc(var(--bgm-p, 0) * 100%);
+  background: var(--ink);
+  opacity: 0.55;
+}
+.bgm-root[data-state="expanded"] .bgm-pill-line,
+.bgm-root.is-open .bgm-pill-line {
+  opacity: 1;
+}
+
+.bgm-pill-main {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  min-width: 0;
+  cursor: pointer;
+}
+
+.bgm-orb-visual {
+  position: relative;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  flex: none;
+  overflow: hidden;
+}
+
+.bgm-orb-disc {
+  position: absolute;
+  inset: 1px;
+  border-radius: 50%;
+  background-size: cover;
+  background-position: center;
+  opacity: 0;
+  transition: opacity 0.3s var(--ease-out);
+}
+.bgm-root.is-playing .bgm-orb-disc,
+.bgm-root[data-has-started="1"] .bgm-orb-disc {
+  opacity: 0.92;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .bgm-orb-disc {
+    animation: bgmSpin 14s linear infinite;
+    animation-play-state: paused;
+  }
+  .bgm-root.is-playing .bgm-orb-disc {
+    animation-play-state: running;
+  }
+}
+@keyframes bgmSpin {
+  to { transform: rotate(360deg); }
+}
+
+.bgm-note-glyph {
+  position: relative;
+  z-index: 1;
+  transition: opacity 0.22s var(--ease-out), scale 0.22s var(--ease-out);
+}
+.bgm-root.is-playing .bgm-note-glyph,
+.bgm-root[data-has-started="1"] .bgm-note-glyph {
+  opacity: 0;
+  scale: 0.6;
+}
+
+/* 三根微缩律动声波柱 */
+.bgm-eq {
+  position: absolute;
+  z-index: 2;
+  display: inline-flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 2px;
+  height: 11px;
+  opacity: 0;
+  transition: opacity 0.22s var(--ease-out);
+}
+.bgm-eq i {
+  width: 2px;
+  height: 4px;
+  border-radius: 999px;
+  background: #ffffff;
+  box-shadow: 0 0 3px rgba(0, 0, 0, 0.35);
+}
+.bgm-root.is-playing .bgm-eq,
+.bgm-root[data-has-started="1"] .bgm-eq {
+  opacity: 1;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .bgm-root.is-playing .bgm-eq i:nth-child(1) { animation: bgmEq 0.78s ease-in-out infinite; }
+  .bgm-root.is-playing .bgm-eq i:nth-child(2) { animation: bgmEq 0.56s ease-in-out 0.16s infinite; }
+  .bgm-root.is-playing .bgm-eq i:nth-child(3) { animation: bgmEq 0.68s ease-in-out 0.3s infinite; }
+}
+@keyframes bgmEq {
+  0%, 100% { height: 3.5px; }
+  50% { height: 11px; }
+}
+
+/* 展开态胶囊中部歌名 */
+.bgm-pill-text {
+  max-width: 0;
+  opacity: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  transition:
+    max-width 0.42s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.24s var(--ease-out);
+}
+.bgm-root[data-state="expanded"] .bgm-pill-text,
+.bgm-root.is-open .bgm-pill-text {
+  max-width: 112px;
+  opacity: 1;
+  -webkit-mask-image: linear-gradient(90deg, #000 82%, transparent 100%);
+  mask-image: linear-gradient(90deg, #000 82%, transparent 100%);
+}
+.bgm-pill-title {
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+/* 胶囊右侧快捷暂停/播放小圆钮 */
+.bgm-pill-action {
+  width: 0;
+  height: 28px;
+  padding: 0;
+  margin-left: 0;
+  border: 0;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--ink) 8%, transparent);
+  color: inherit;
+  display: grid;
+  place-items: center;
+  opacity: 0;
+  overflow: hidden;
+  pointer-events: none;
+  cursor: pointer;
+  flex: none;
+  transition:
+    width 0.34s cubic-bezier(0.22, 1, 0.36, 1),
+    margin-left 0.34s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.2s var(--ease-out),
+    background 0.18s var(--ease-out);
+}
+.bgm-pill-action:hover {
+  background: color-mix(in srgb, var(--ink) 14%, transparent);
+}
+.bgm-root[data-state="expanded"] .bgm-pill-action,
+.bgm-root.is-open .bgm-pill-action {
+  width: 28px;
+  margin-left: 5px;
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.bgm-pill-action .ico-pause,
+.bgm-play-main .ico-pause {
+  display: none;
+}
+.bgm-root.is-playing .bgm-pill-action .ico-play,
+.bgm-root.is-playing .bgm-play-main .ico-play {
+  display: none;
+}
+.bgm-root.is-playing .bgm-pill-action .ico-pause,
+.bgm-root.is-playing .bgm-play-main .ico-pause {
+  display: block;
+}
+
+/* ──── 2. 展开控制与歌单浮层（与 .sky-pop.liquid 光学同源） ──── */
+.bgm-pop {
+  position: absolute;
+  left: 0;
+  bottom: 50px;
+  z-index: 3;
+  width: 296px;
+  padding: 15px 16px 13px;
+  border-radius: 22px;
+  background-color: rgba(255, 255, 255, 0.9);
+  color: #1c1916;
+  opacity: 0;
+  translate: 0 10px;
+  scale: 0.96;
+  transform-origin: left bottom;
+  transition:
+    opacity 0.24s var(--ease-out),
+    translate 0.32s var(--spring-out),
+    scale 0.32s var(--spring-out);
+}
+html[data-ink="dark"][data-sky-tint="warm"] .bgm-pop.liquid {
+  background-color: rgba(255, 238, 230, 0.92);
+  color: #1c1916;
+}
+html[data-ink="light"] .bgm-pop.liquid {
+  background-color: rgba(24, 18, 36, 0.9);
+  color: #fbf7f2;
+}
+.bgm-root.is-open .bgm-pop {
+  opacity: 1;
+  translate: 0 0;
+  scale: 1;
+}
+
+.bgm-grab {
+  display: none;
+}
+
+.bgm-pop-head {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+}
+.bgm-art {
+  width: 44px;
+  height: 44px;
+  border-radius: 11px;
+  background-size: cover;
+  background-position: center;
+  border: 1px solid var(--stroke);
+  flex: none;
+}
+.bgm-meta {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.bgm-meta strong {
+  font-size: 14.5px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.bgm-meta span {
+  font-size: 12.5px;
+  color: var(--ink-soft);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 液态凸透镜进度滑块（对接 mountLensSlider） */
+.bgm-seek-wrap {
+  margin-top: 12px;
+}
+.bgm-range {
+  position: relative;
+  height: 36px;
+}
+.bgm-range .lg-range-track {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 15px;
+  height: calc(6px + var(--lg-lift, 0) * 3px);
+  margin-top: calc(var(--lg-lift, 0) * -1.5px);
+  border-radius: 999px;
+  background: color-mix(in srgb, currentColor 14%, transparent);
+  overflow: hidden;
+  pointer-events: none;
+}
+.bgm-range .lg-range-fill {
+  display: block;
+  height: 100%;
+  width: calc(var(--p, 0) * 100%);
+  border-radius: inherit;
+  background: currentColor;
+  opacity: 0.72;
+}
+.bgm-range .lg-range-thumb {
+  top: 7px;
+  left: calc(var(--p, 0) * (100% - 36px));
+  width: 36px;
+  height: 22px;
+}
+.bgm-range input[type="range"] {
+  -webkit-appearance: none;
+  appearance: none;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 36px;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+  touch-action: none;
+}
+.bgm-time-row {
+  display: flex;
+  justify-content: space-between;
+  margin-top: -4px;
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--ink-faint);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 播放控制与音量行 */
+.bgm-controls-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 8px;
+}
+.bgm-transport {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.bgm-icon-btn {
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: inherit;
+  opacity: 0.78;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+.bgm-icon-btn:hover {
+  opacity: 1;
+  background: color-mix(in srgb, currentColor 8%, transparent);
+}
+.bgm-icon-btn.is-sm {
+  width: 26px;
+  height: 26px;
+}
+.bgm-play-main {
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--btn-bg);
+  color: var(--btn-fg);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+.bgm-play-main .ico-play {
+  translate: 1px 0;
+}
+
+.bgm-vol-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.bgm-vol-group .ico-muted { display: none; }
+.bgm-root.is-muted .bgm-vol-group .ico-vol { display: none; }
+.bgm-root.is-muted .bgm-vol-group .ico-muted { display: block; }
+
+.bgm-vol-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 68px;
+  height: 4px;
+  border-radius: 999px;
+  background: color-mix(in srgb, currentColor 16%, transparent);
+  outline: none;
+  cursor: pointer;
+}
+.bgm-vol-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+/* 极简横线歌单列表（零嵌套卡片） */
+.bgm-list {
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 6px 0 0;
+  border-top: 1px solid var(--stroke);
+  max-height: 156px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+.bgm-track-btn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 8px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+.bgm-track-btn:hover {
+  background: color-mix(in srgb, currentColor 6%, transparent);
+}
+.bgm-track-btn.is-current {
+  background: color-mix(in srgb, currentColor 9%, transparent);
+  font-weight: 650;
+}
+.bgm-track-title {
+  min-width: 0;
+  flex: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.bgm-track-artist {
+  font-size: 11.5px;
+  color: var(--ink-faint);
+  max-width: 84px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 手机端：胶囊贴左下安全边距，展开浮层自动切换为底部抽屉 Sheet */
+@media (max-width: 720px) {
+  .bgm-root {
+    left: 14px;
+    bottom: calc(14px + env(safe-area-inset-bottom));
+  }
+  .bgm-backdrop {
+    background: rgba(12, 10, 18, 0.28);
+  }
+  .bgm-pop {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    width: 100%;
+    border-radius: 22px 22px 0 0;
+    padding: 8px 18px calc(18px + env(safe-area-inset-bottom));
+    opacity: 1;
+    scale: 1;
+    translate: 0 110%;
+  }
+  .bgm-root.is-open .bgm-pop {
+    translate: 0 0;
+  }
+  .bgm-grab {
+    display: block;
+    width: 36px;
+    height: 4px;
+    margin: 4px auto 12px;
+    border-radius: 999px;
+    background: color-mix(in srgb, currentColor 26%, transparent);
+    touch-action: none;
+  }
+}
+
+@media print {
+  .bgm-root { display: none !important; }
+}

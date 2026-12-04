@@ -249,33 +249,35 @@ export class GitHubStore {
   async listAll(seed) {
     const tree = (await this.api(`/repos/${REPO_OWNER}/${REPO_NAME}/git/trees/${REPO_BRANCH}?recursive=1&_=${Date.now()}`)).tree || [];
     const mdFiles = tree.filter((i) => i.type === "blob" && /^src\/content\/(posts|pages)\/[^/]+\.mdx?$/.test(i.path));
-    const mediaRe = /^public\/(images|posters|media)\/([^/]+\.(png|jpe?g|webp|gif|svg|avif|mp4|webm|mov))$/i;
+    const mediaRe = /^public\/(images|posters|media|audio)\/([^/]+\.(png|jpe?g|webp|gif|svg|avif|mp4|webm|mov|mp3|m4a|aac|ogg|wav|flac|opus))$/i;
     const media = tree.filter((i) => i.type === "blob" && mediaRe.test(i.path)).map((i) => {
       const [, bucket, name] = mediaRe.exec(i.path);
       return {
         name,
         bucket,
         isVideo: /\.(mp4|webm|mov)$/i.test(name),
+        isAudio: /\.(mp3|m4a|aac|ogg|wav|flac|opus)$/i.test(name),
         path: i.path,
         sha: i.sha,
         publicUrl: `/${bucket}/${name}`,
         previewUrl: `https://raw.githubusercontent.com/${REPO_OWNER}/${REPO_NAME}/${REPO_BRANCH}/${i.path}`,
       };
     });
-    const [docs, pRes, tRes, sRes] = await Promise.all([
+    const [docs, pRes, tRes, mRes, sRes] = await Promise.all([
       Promise.all(mdFiles.map(async (i) => {
         const f = await this.api(`/repos/${REPO_OWNER}/${REPO_NAME}/contents/${i.path}?ref=${REPO_BRANCH}`);
         return buildEntryFromRaw(i.path, base64ToUtf8(f.content || ""), f.sha);
       })),
       this.readJson("src/data/projects.json", seed.projects || []),
       this.readJson("src/data/tools.json", seed.tools || []),
+      this.readJson("src/data/music.json", seed.music || []),
       this.readJson("src/data/site.json", seed.site || {}),
     ]);
     if (!docs.some((d) => d.path === "src/content/pages/about.md")) {
       const ab = (seed.docs || []).find((d) => d.path === "src/content/pages/about.md");
       if (ab) docs.push(buildEntryFromRaw(ab.path, serializeMarkdownDoc("pages", ab, ab.body), null));
     }
-    return { docs, media, projects: pRes.value, projectsSha: pRes.sha, tools: tRes.value, toolsSha: tRes.sha, siteConfig: sRes.value, siteSha: sRes.sha };
+    return { docs, media, projects: pRes.value, projectsSha: pRes.sha, tools: tRes.value, toolsSha: tRes.sha, music: mRes.value, musicSha: mRes.sha, siteConfig: sRes.value, siteSha: sRes.sha };
   }
   async saveFile(path, rawContent, sha, message) {
     let targetSha = sha;
@@ -364,6 +366,8 @@ export class LocalFolderStore {
       projectsSha: "local",
       tools: await this.readJson(["src", "data"], "tools.json", seed.tools || []),
       toolsSha: "local",
+      music: await this.readJson(["src", "data"], "music.json", seed.music || []),
+      musicSha: "local",
       siteConfig: await this.readJson(["src", "data"], "site.json", seed.site || {}),
       siteSha: "local",
     };

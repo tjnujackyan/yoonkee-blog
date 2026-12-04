@@ -3,6 +3,7 @@ import { mountGlass, trackLight } from "./glass.js";
 import { mountCelestial, mountCompanion } from "./celestial.js";
 import { bindPress, mountLensBar, mountLensSlider } from "./controls.js";
 import { setupUnfurl } from "./unfurl.js";
+import { mountBgmPlayer } from "./bgm.js";
 
 function reduced() {
   return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -918,6 +919,7 @@ function bootUi() {
   setupPress(signal);
   mountCelestial(signal);
   mountCompanion(signal);
+  mountBgmPlayer();
   unglass();
   unglass = mountGlass(document);
 }

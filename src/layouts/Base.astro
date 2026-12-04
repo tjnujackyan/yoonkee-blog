@@ -1,7 +1,9 @@
 ---
 import "../styles/global.css";
+import "../styles/bgm.css";
 import skySource from "../scripts/sky.js?raw";
 import Nav from "../components/Nav.astro";
+import BgmPlayer from "../components/BgmPlayer.astro";
 import Footer from "../components/Footer.astro";
 import { ClientRouter } from "astro:transitions";
 import { absoluteUrl, site } from "../config";
@@ -126,6 +128,7 @@ const umamiOn = Boolean(site.umami.scriptUrl && site.umami.websiteId);
     </div>
     <slot />
     <Footer />
+    <BgmPlayer />
 
     <div class="search-root" id="search-root" hidden>
       <button class="search-backdrop" type="button" data-search-dismiss tabindex="-1" aria-label="关闭搜索"></button>

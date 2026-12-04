@@ -4,6 +4,7 @@ import "../styles/admin.css";
 import unfurlSeed from "../data/unfurl-cache.json";
 import projectsSeed from "../data/projects.json";
 import toolsSeed from "../data/tools.json";
+import musicSeed from "../data/music.json";
 import siteSeed from "../data/site.json";
 import { getAboutPage, getPosts } from "../lib/content";
 import { site } from "../config";
@@ -28,6 +29,7 @@ const localSeedBundle = {
   ],
   projects: projectsSeed,
   tools: toolsSeed,
+  music: musicSeed,
   site: siteSeed,
 };
 ---
@@ -86,6 +88,11 @@ const localSeedBundle = {
             <span>工具箱</span>
             <span class="n-nav-count" data-cnt="tools">0</span>
           </button>
+          <button type="button" class="n-nav-item" data-nav="music">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M9 18V5l12-2v13"></path><circle cx="6" cy="18" r="3"></circle><circle cx="18" cy="16" r="3"></circle></svg>
+            <span>背景音乐</span>
+            <span class="n-nav-count" data-cnt="music">0</span>
+          </button>
           <button type="button" class="n-nav-item" data-nav="about">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>
             <span>关于页面</span>
@@ -136,6 +143,7 @@ const localSeedBundle = {
 
     <input type="file" accept="image/*" multiple hidden data-pick-image />
     <input type="file" accept="video/mp4,video/webm,video/quicktime" hidden data-pick-video />
+    <input type="file" accept="audio/*,.mp3,.m4a,.aac,.ogg,.wav,.flac,.opus" multiple hidden data-pick-audio />
 
     <div class="n-auth" data-auth-gate hidden>
       <div class="n-auth-box">

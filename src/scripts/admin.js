@@ -21,6 +21,7 @@ const SECTION_NAMES = {
   posts: "文章",
   projects: "项目展示",
   tools: "工具箱",
+  music: "背景音乐",
   about: "关于页面",
   media: "媒体与视频",
   settings: "站点设置",
@@ -86,6 +87,9 @@ function bootNotionAdmin() {
     tools: [],
     toolsSha: null,
     toolsDirty: false,
+    music: [],
+    musicSha: null,
+    musicDirty: false,
     siteConfig: {},
     siteSha: null,
     siteDirty: false,
@@ -110,6 +114,8 @@ function bootNotionAdmin() {
   const expandBtn = $("[data-expand-sidebar]");
   const pickImg = $("[data-pick-image]");
   const pickVid = $("[data-pick-video]");
+  const pickAud = $("[data-pick-audio]");
+  let previewAudio = null;
 
   let toastTimer = 0;
   function toast(msg, tone = "ok", ms = 2800) {
@@ -145,6 +151,7 @@ function bootNotionAdmin() {
     setC("posts", state.docs.filter((d) => d.kind === "posts").length);
     setC("projects", state.projects.length);
     setC("tools", state.tools.length);
+    setC("music", state.music.length);
     setC("media", state.media.length);
     document.querySelectorAll("[data-nav]").forEach((b) => b.classList.toggle("is-active", b.dataset.nav === state.section));
   }
@@ -187,7 +194,8 @@ function bootNotionAdmin() {
     } else {
       const hasProjDirty = state.section === "projects" && state.projectsDirty;
       const hasToolsDirty = state.section === "tools" && state.toolsDirty;
-      const hasDirty = hasProjDirty || hasToolsDirty || state.siteDirty;
+      const hasMusicDirty = state.section === "music" && state.musicDirty;
+      const hasDirty = hasProjDirty || hasToolsDirty || hasMusicDirty || state.siteDirty;
       crumbSep.hidden = true;
       crumbLeaf.hidden = true;
       syncLabel.textContent = hasDirty ? "未保存修改" : "已同步";
@@ -225,6 +233,8 @@ function bootNotionAdmin() {
       renderProjectsDatabase();
     } else if (state.section === "tools") {
       renderToolsDatabase();
+    } else if (state.section === "music") {
+      renderMusicDatabase();
     } else if (state.section === "media") {
       renderMediaDatabase();
     } else if (state.section === "settings") {
@@ -620,6 +630,65 @@ function bootNotionAdmin() {
     });
   }
 
+  // 4.6 背景音乐歌单与音源上传管理视图
+  function renderMusicDatabase() {
+    canvas.innerHTML = `<div class="n-page-wrap">
+      <div class="n-db-header">
+        <div class="n-db-head-copy">
+          <h1 class="n-db-title">背景音乐</h1>
+          <p style="margin:4px 0 0;font-size:13.5px;color:var(--n-muted)">支持直接批量上传 .mp3 / .m4a / .ogg / .flac 音频文件或填写外链；若清空列表并保存，前台播放器会自动隐藏。</p>
+        </div>
+        <div style="display:flex;gap:8px;margin-top:6px;flex:none">
+          <button type="button" class="n-ghost-btn" style="border:1px solid var(--n-border-strong)" data-create-music-link>添加外链</button>
+          <button type="button" class="n-primary-btn" data-upload-music>上传音频文件</button>
+        </div>
+      </div>
+      <table class="n-table">
+        <thead>
+          <tr>
+            <th style="width:180px">曲目名称</th>
+            <th style="width:140px">歌手 / 备注</th>
+            <th>音源地址 (/audio/... 或 https://)</th>
+            <th style="width:150px">封面（可选）</th>
+            <th style="width:74px">排序</th>
+            <th style="width:42px"></th>
+          </tr>
+        </thead>
+        <tbody>
+          ${
+            state.music.length
+              ? state.music
+                  .map(
+                    (m, idx) => `<tr>
+                      <td><input class="n-inline-input" data-mf="${idx}:title" value="${esc(m.title || "")}" placeholder="歌名…" /></td>
+                      <td><input class="n-inline-input" data-mf="${idx}:artist" value="${esc(m.artist || "")}" placeholder="歌手…" /></td>
+                      <td>
+                        <div style="display:flex;align-items:center;gap:6px">
+                          <input class="n-inline-input" style="font-family:var(--mono)" data-mf="${idx}:src" value="${esc(m.src || "")}" placeholder="/audio/xxx.mp3" />
+                          <button type="button" class="n-mini-action" data-audition-music="${idx}">试听</button>
+                        </div>
+                      </td>
+                      <td>
+                        <div style="display:flex;align-items:center;gap:6px">
+                          ${m.cover ? `<img src="${esc(resolveAssetUrl(m.cover))}" alt="" width="22" height="22" style="border-radius:4px;object-fit:cover;flex:none" />` : `<span style="font-size:11.5px;color:var(--n-faint)">自动渐变</span>`}
+                          <button type="button" class="n-mini-action" data-music-cover="${idx}">传图</button>
+                        </div>
+                      </td>
+                      <td>
+                        <button type="button" class="n-icon-btn" style="display:inline-grid;width:22px;height:22px" data-move-music="${idx}:-1" title="上移">↑</button>
+                        <button type="button" class="n-icon-btn" style="display:inline-grid;width:22px;height:22px" data-move-music="${idx}:1" title="下移">↓</button>
+                      </td>
+                      <td><button type="button" class="n-ghost-btn is-danger" style="padding:0 6px;height:24px" data-rm-music="${idx}">×</button></td>
+                    </tr>`,
+                  )
+                  .join("")
+              : `<tr><td colspan="6" style="color:var(--n-faint);padding:28px 10px">当前歌单为空（点击右上角「上传音频文件」即可添加你的歌曲）</td></tr>`
+          }
+        </tbody>
+      </table>
+    </div>`;
+  }
+
   // 5. 媒体与视频平铺视图
   function renderMediaDatabase() {
     const list = state.subTab === "all" ? state.media : state.media.filter((m) => m.bucket === state.subTab);
@@ -638,6 +707,7 @@ function bootNotionAdmin() {
             ["images", "文章配图"],
             ["posters", "项目海报"],
             ["media", "演示视频"],
+            ["audio", "背景音频"],
           ]
             .map(([id, label]) => `<button type="button" class="n-db-tab${state.subTab === id ? " is-active" : ""}" data-subtab="${id}">${label}</button>`)
             .join("")}
@@ -650,11 +720,17 @@ function bootNotionAdmin() {
                 .map(
                   (m) => `<div class="n-media-item">
                     <div class="n-media-thumb">
-                      ${m.isVideo ? `<video src="${esc(m.previewUrl)}" muted playsinline preload="metadata"></video>` : `<img src="${esc(m.previewUrl)}" alt="" loading="lazy" />`}
+                      ${
+                        m.isVideo
+                          ? `<video src="${esc(m.previewUrl)}" muted playsinline preload="metadata"></video>`
+                          : m.isAudio
+                            ? `<audio src="${esc(m.previewUrl)}" controls preload="metadata" style="width:88%;height:32px"></audio>`
+                            : `<img src="${esc(m.previewUrl)}" alt="" loading="lazy" />`
+                      }
                     </div>
                     <div class="n-media-meta">
                       <span title="${esc(m.publicUrl)}">${esc(m.name)}</span>
-                      <button type="button" class="n-mini-action" data-copy-path="${m.isVideo ? esc(m.publicUrl) : `![${esc(m.name)}](${esc(m.publicUrl)})`}">复制</button>
+                      <button type="button" class="n-mini-action" data-copy-path="${m.isVideo || m.isAudio ? esc(m.publicUrl) : `![${esc(m.name)}](${esc(m.publicUrl)})`}">复制</button>
                     </div>
                   </div>`,
                 )
@@ -799,6 +875,19 @@ function bootNotionAdmin() {
           const res = await state.store.saveFile("src/data/tools.json", `${JSON.stringify(state.tools, null, 2)}\n`, state.toolsSha, "content(tools): 更新工具箱列表");
           state.toolsSha = res.sha || state.toolsSha; state.toolsDirty = false;
         }
+        if (state.section === "music" && state.musicDirty) {
+          const cleanMusic = state.music
+            .filter((m) => m.src?.trim())
+            .map((m, idx) => ({
+              id: slugifyInput(m.id || m.title, `track-${idx + 1}`),
+              title: m.title?.trim() || `曲目 ${idx + 1}`,
+              artist: m.artist?.trim() || "",
+              src: m.src.trim(),
+              cover: m.cover?.trim() || "",
+            }));
+          const res = await state.store.saveFile("src/data/music.json", `${JSON.stringify(cleanMusic, null, 2)}\n`, state.musicSha, "content(music): 更新背景音乐歌单");
+          state.musicSha = res.sha || state.musicSha; state.musicDirty = false;
+        }
         if (state.siteDirty || state.section === "settings") {
           const res = await state.store.saveFile("src/data/site.json", `${JSON.stringify(state.siteConfig, null, 2)}\n`, state.siteSha, "config: 更新站点文案与设置");
           state.siteSha = res.sha || state.siteSha; state.siteDirty = false;
@@ -843,6 +932,10 @@ function bootNotionAdmin() {
   pickVid?.addEventListener("change", () => {
     if (pickVid.files?.length && state.pendingUploadHandler) state.pendingUploadHandler([...pickVid.files]);
     pickVid.value = "";
+  }, { signal });
+  pickAud?.addEventListener("change", () => {
+    if (pickAud.files?.length && state.pendingUploadHandler) state.pendingUploadHandler([...pickAud.files]);
+    pickAud.value = "";
   }, { signal });
 
   // ──── 全局委托事件 ────
@@ -968,6 +1061,110 @@ function bootNotionAdmin() {
 
     const rmTool = t.closest("[data-rm-tool]");
     if (rmTool) { state.tools.splice(Number(rmTool.dataset.rmTool), 1); state.toolsDirty = true; renderCanvas(); return; }
+
+    if (t.closest("[data-upload-music]")) {
+      state.pendingUploadHandler = async (files) => {
+        for (const f of files) {
+          const ext = (f.name.split(".").pop() || "mp3").toLowerCase().replace(/[^a-z0-9]/g, "");
+          const rawStem = f.name.replace(/\.[^.]+$/, "").trim();
+          const safe = `${slugifyInput(rawStem, "track")}-${String(Date.now()).slice(-4)}.${ext}`;
+          toast(`正在上传音频 ${f.name}…`, "busy", 0);
+          try {
+            const up = await state.store.uploadAsset(f, "audio", safe);
+            localBlobMap.set(up.publicUrl, up.previewUrl);
+            state.media.unshift(up);
+            let artist = "";
+            let title = rawStem || "未命名曲目";
+            if (rawStem.includes(" - ")) {
+              const parts = rawStem.split(" - ");
+              artist = parts[0].trim();
+              title = parts.slice(1).join(" - ").trim() || title;
+            }
+            state.music.push({
+              id: slugifyInput(title, "track") + "-" + String(Date.now()).slice(-4),
+              title,
+              artist,
+              src: up.publicUrl,
+              cover: "",
+            });
+            state.musicDirty = true;
+            renderCanvas();
+            toast(`已添加曲目：${title}（请点击右上角保存更改）`, "ok");
+          } catch (err) {
+            toast(`音频上传失败：${err?.message || err}`, "error");
+          }
+        }
+      };
+      pickAud?.click();
+      return;
+    }
+
+    if (t.closest("[data-create-music-link]")) {
+      state.music.push({ id: `track-${Date.now().toString().slice(-4)}`, title: "新曲目", artist: "", src: "https://", cover: "" });
+      state.musicDirty = true;
+      renderCanvas();
+      return;
+    }
+
+    const audBtn = t.closest("[data-audition-music]");
+    if (audBtn) {
+      const idx = Number(audBtn.dataset.auditionMusic);
+      const track = state.music[idx];
+      if (!track?.src) { toast("请先填写或上传音源地址", "warn"); return; }
+      const resolved = resolveAssetUrl(track.src);
+      if (previewAudio && previewAudio.dataset.trackIdx === String(idx) && !previewAudio.paused) {
+        previewAudio.pause();
+        audBtn.textContent = "试听";
+        return;
+      }
+      if (previewAudio) previewAudio.pause();
+      canvas.querySelectorAll("[data-audition-music]").forEach((b) => { b.textContent = "试听"; });
+      previewAudio = new Audio(resolved);
+      previewAudio.dataset.trackIdx = String(idx);
+      previewAudio.addEventListener("ended", () => { audBtn.textContent = "试听"; });
+      audBtn.textContent = "停止";
+      previewAudio.play().catch((err) => {
+        audBtn.textContent = "试听";
+        toast(`试听失败：${err?.message || "无法播放该音源"}`, "error");
+      });
+      return;
+    }
+
+    const covBtn = t.closest("[data-music-cover]");
+    if (covBtn) {
+      const idx = Number(covBtn.dataset.musicCover);
+      triggerUpload(false, "images", (up) => {
+        if (state.music[idx]) {
+          state.music[idx].cover = up.publicUrl;
+          state.musicDirty = true;
+          renderCanvas();
+        }
+      });
+      return;
+    }
+
+    const moveM = t.closest("[data-move-music]");
+    if (moveM) {
+      const [i, d] = moveM.dataset.moveMusic.split(":").map(Number);
+      const ni = i + d;
+      if (ni >= 0 && ni < state.music.length) {
+        if (previewAudio) { previewAudio.pause(); previewAudio = null; }
+        const [item] = state.music.splice(i, 1);
+        state.music.splice(ni, 0, item);
+        state.musicDirty = true;
+        renderCanvas();
+      }
+      return;
+    }
+
+    const rmMusic = t.closest("[data-rm-music]");
+    if (rmMusic) {
+      if (previewAudio) { previewAudio.pause(); previewAudio = null; }
+      state.music.splice(Number(rmMusic.dataset.rmMusic), 1);
+      state.musicDirty = true;
+      renderCanvas();
+      return;
+    }
 
     if (t.closest("[data-gh-pull]")) {
       const raw = canvas.querySelector("[data-gh-url]")?.value?.trim();
@@ -1100,6 +1297,17 @@ function bootNotionAdmin() {
       return;
     }
 
+    if (t.dataset.mf) {
+      const [idx, key] = t.dataset.mf.split(":");
+      const target = state.music[Number(idx)];
+      if (target) {
+        target[key] = t.value;
+        state.musicDirty = true;
+        syncTopbar();
+      }
+      return;
+    }
+
     if (t.dataset.sf) {
       const key = t.dataset.sf;
       const val = t.tagName === "TEXTAREA" ? t.value.replace(/\r?\n/g, " ") : t.value;
@@ -1153,7 +1361,7 @@ function bootNotionAdmin() {
       const prof = await store.loadProfile();
       const d = await store.listAll(seedBundle);
       d.siteConfig = mergeDefaults(d.siteConfig, seedBundle.site);
-      Object.assign(state, { store, ...d, projectsDirty: false, toolsDirty: false, siteDirty: false });
+      Object.assign(state, { store, ...d, projectsDirty: false, toolsDirty: false, musicDirty: false, siteDirty: false });
       const nameEl = $("[data-user-name]");
       const avEl = $("[data-user-avatar]");
       if (nameEl) nameEl.textContent = prof.name;
@@ -1205,12 +1413,13 @@ function bootNotionAdmin() {
             media: [],
             projects: JSON.parse(JSON.stringify(seed.projects || [])), projectsSha: "demo",
             tools: JSON.parse(JSON.stringify(seed.tools || [])), toolsSha: "demo",
+            music: JSON.parse(JSON.stringify(seed.music || [])), musicSha: "demo",
             siteConfig: JSON.parse(JSON.stringify(seed.site || {})), siteSha: "demo",
           };
         },
         async saveFile() { return { sha: "demo" }; },
         async deleteFile() {},
-        async uploadAsset(f, b, name) { return { name, bucket: b, isVideo: /\.(mp4|webm|mov)$/i.test(name), path: `public/${b}/${name}`, sha: "demo", publicUrl: `/${b}/${name}`, previewUrl: URL.createObjectURL(f) }; },
+        async uploadAsset(f, b, name) { return { name, bucket: b, isVideo: /\.(mp4|webm|mov)$/i.test(name), isAudio: /\.(mp3|m4a|aac|ogg|wav|flac|opus)$/i.test(name), path: `public/${b}/${name}`, sha: "demo", publicUrl: `/${b}/${name}`, previewUrl: URL.createObjectURL(f) }; },
       });
     }, { signal });
   }

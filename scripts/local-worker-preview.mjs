@@ -21,6 +21,15 @@ const MIME = {
   ".jpeg": "image/jpeg",
   ".webp": "image/webp",
   ".woff2": "font/woff2",
+  ".mp3": "audio/mpeg",
+  ".m4a": "audio/mp4",
+  ".aac": "audio/aac",
+  ".ogg": "audio/ogg",
+  ".wav": "audio/wav",
+  ".flac": "audio/flac",
+  ".opus": "audio/opus",
+  ".mp4": "video/mp4",
+  ".webm": "video/webm",
   ".xml": "application/xml; charset=utf-8",
   ".txt": "text/plain; charset=utf-8",
   ".pf_meta": "application/octet-stream",
@@ -29,7 +38,7 @@ const MIME = {
   ".pagefind": "application/octet-stream",
 };
 
-async function serveAsset(reqUrl) {
+async function serveAsset(reqUrl, rangeHeader = "") {
   const u = new URL(reqUrl);
   let rel = decodeURIComponent(u.pathname).replace(/^\/+/, "");
   const candidates = rel
@@ -43,9 +52,29 @@ async function serveAsset(reqUrl) {
       if (st.isFile()) {
         const buf = await fs.readFile(file);
         const ext = path.extname(file).toLowerCase();
+        const contentType = MIME[ext] || "application/octet-stream";
+        const m = /^bytes=(\d*)-(\d*)$/i.exec(rangeHeader || "");
+        if (m && buf.length > 0) {
+          const start = m[1] ? Number(m[1]) : 0;
+          const end = m[2] ? Math.min(Number(m[2]), buf.length - 1) : buf.length - 1;
+          if (start >= 0 && start <= end && start < buf.length) {
+            return new Response(buf.subarray(start, end + 1), {
+              status: 206,
+              headers: {
+                "Content-Type": contentType,
+                "Accept-Ranges": "bytes",
+                "Content-Range": `bytes ${start}-${end}/${buf.length}`,
+                "Content-Length": String(end - start + 1),
+              },
+            });
+          }
+        }
         return new Response(buf, {
           status: 200,
-          headers: { "Content-Type": MIME[ext] || "application/octet-stream" },
+          headers: {
+            "Content-Type": contentType,
+            "Accept-Ranges": "bytes",
+          },
         });
       }
     } catch {}
@@ -70,9 +99,9 @@ const server = http.createServer(async (req, res) => {
     let webRes;
     if (u.pathname.startsWith("/api/")) {
       const webReq = new Request(fullUrl, { method: req.method, headers });
-      webRes = await worker.fetch(webReq, { ASSETS: { fetch: (r) => serveAsset(r.url) } });
+      webRes = await worker.fetch(webReq, { ASSETS: { fetch: (r) => serveAsset(r.url, r.headers?.get("range") || "") } });
     } else {
-      webRes = await serveAsset(fullUrl);
+      webRes = await serveAsset(fullUrl, req.headers.range || "");
     }
     res.statusCode = webRes.status;
     webRes.headers.forEach((val, key) => res.setHeader(key, val));
