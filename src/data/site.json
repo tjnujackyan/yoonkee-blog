@@ -1,20 +1,20 @@
 {
-  "title": "Jason Yan",
-  "tagline": "写代码，学 AI，把过程记下来。",
+  "title": "Yoonkee",
+  "tagline": "欢迎来到我的世界",
   "description": "我是一名程序员，正在从零学习 AI。这里记录 LLM 与 Agent 实验、TypeScript 与 Python 笔记，也放我在 GitHub 上做的小项目。",
   "url": "https://yoonkee.com",
   "lang": "zh-CN",
   "author": {
-    "name": "Jason Yan",
+    "name": "Yoonkee",
     "github": "tjnujackyan",
-    "email": "hello@example.com",
-    "initials": "JY",
+    "email": "azure.jasonyan@gmail.com",
+    "initials": "Y",
     "bio": "我是一名程序员，正在从零学习 AI。这里记录 LLM 与 Agent 实验、TypeScript 与 Python 笔记，也放我在 GitHub 上做的小项目。",
     "location": "某个时区里的书桌"
   },
   "social": {
     "github": "https://github.com/tjnujackyan",
-    "email": "mailto:hello@example.com"
+    "email": "mailto:azure.jasonyan@gmail.com"
   },
   "home": {
     "primaryCta": "浏览项目 →",
@@ -39,11 +39,11 @@
     },
     "categories": {
       "title": "分类",
-      "lead": "四类就够了。写的时候选一个，不要为分类再开一页表格。"
+      "lead": ""
     },
     "tags": {
       "title": "标签",
-      "lead": "标签比分类碎。一篇文章可以同时是 TypeScript 和 Agent。"
+      "lead": ""
     },
     "tools": {
       "title": "工具箱",
@@ -90,10 +90,25 @@
     "emailField": "email"
   },
   "nav": [
-    { "href": "/", "label": "首页" },
-    { "href": "/projects", "label": "项目" },
-    { "href": "/posts", "label": "文章" },
-    { "href": "/tools", "label": "工具" },
-    { "href": "/about", "label": "关于" }
+    {
+      "href": "/",
+      "label": "首页"
+    },
+    {
+      "href": "/projects",
+      "label": "项目"
+    },
+    {
+      "href": "/posts",
+      "label": "文章"
+    },
+    {
+      "href": "/tools",
+      "label": "工具"
+    },
+    {
+      "href": "/about",
+      "label": "关于"
+    }
   ]
 }
