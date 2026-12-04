@@ -329,10 +329,17 @@ html.is-notion [hidden] {
 /* ──── Notion Database 列表视图（零卡片外框） ──── */
 .n-db-header {
   display: flex;
-  align-items: flex-end;
+  align-items: flex-start;
   justify-content: space-between;
   gap: 16px;
-  margin-bottom: 18px;
+  margin-bottom: 14px;
+}
+.n-db-head-copy {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
 }
 .n-db-title {
   font-family: var(--sans);
@@ -340,6 +347,56 @@ html.is-notion [hidden] {
   font-weight: 700;
   letter-spacing: -0.02em;
   color: var(--n-fg);
+}
+.n-db-title-input {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  color: var(--n-fg);
+  font-family: var(--sans);
+  font-size: 30px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.25;
+  padding: 2px 4px;
+  margin-left: -4px;
+  border-radius: 4px;
+  outline: none;
+}
+.n-db-title-input:hover,
+.n-db-title-input:focus {
+  background: var(--n-hover);
+}
+.n-db-lead-input {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  color: var(--n-muted);
+  font-family: var(--sans);
+  font-size: 14px;
+  line-height: 1.55;
+  padding: 4px 6px;
+  margin-left: -6px;
+  border-radius: 4px;
+  outline: none;
+  resize: none;
+  overflow: hidden;
+}
+.n-db-lead-input:hover,
+.n-db-lead-input:focus {
+  background: var(--n-hover);
+  color: var(--n-fg);
+}
+.n-sec-heading {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--n-faint);
+  margin: 28px 0 8px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--n-border);
+}
+.n-sec-heading:first-of-type {
+  margin-top: 8px;
 }
 .n-db-bar {
   display: flex;

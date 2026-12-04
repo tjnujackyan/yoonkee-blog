@@ -38,6 +38,17 @@ function setByPath(obj, dot, val) {
   }
   cur[last] = val;
 }
+function mergeDefaults(target, defaults) {
+  if (!defaults || typeof defaults !== "object") return target;
+  const out = Array.isArray(defaults) ? (Array.isArray(target) ? target : [...defaults]) : { ...(target || {}) };
+  if (!Array.isArray(defaults)) {
+    for (const [k, v] of Object.entries(defaults)) {
+      if (out[k] === undefined) out[k] = JSON.parse(JSON.stringify(v));
+      else if (v && typeof v === "object" && !Array.isArray(v)) out[k] = mergeDefaults(out[k], v);
+    }
+  }
+  return out;
+}
 
 function bootNotionAdmin() {
   const controller = new AbortController();
@@ -162,14 +173,6 @@ function bootNotionAdmin() {
       saveBtn.hidden = false;
       saveBtn.textContent = state.saving ? "保存中…" : "保存项目";
       saveBtn.disabled = state.saving;
-    } else if (state.section === "links") {
-      crumbSep.hidden = true;
-      crumbLeaf.hidden = true;
-      syncLabel.textContent = state.linksDirty ? "未保存修改" : "已同步";
-      splitBtn.hidden = true;
-      deleteBtn.hidden = true;
-      saveBtn.hidden = false;
-      saveBtn.textContent = "保存友链";
     } else if (state.section === "settings") {
       crumbSep.hidden = true;
       crumbLeaf.hidden = true;
@@ -177,16 +180,24 @@ function bootNotionAdmin() {
       splitBtn.hidden = true;
       deleteBtn.hidden = true;
       saveBtn.hidden = false;
-      saveBtn.textContent = "保存设置";
+      saveBtn.textContent = state.saving ? "保存中…" : "保存设置";
+      saveBtn.disabled = state.saving;
     } else {
+      const hasProjDirty = state.section === "projects" && state.projectsDirty;
+      const hasDirty = hasProjDirty || state.siteDirty;
       crumbSep.hidden = true;
       crumbLeaf.hidden = true;
-      syncLabel.textContent = state.projectsDirty ? "项目顺序待保存" : "已同步";
+      syncLabel.textContent = hasDirty ? "未保存修改" : "已同步";
       splitBtn.hidden = true;
       deleteBtn.hidden = true;
-      saveBtn.hidden = !(state.section === "projects" && state.projectsDirty);
-      saveBtn.textContent = "保存排序";
+      saveBtn.hidden = !hasDirty;
+      saveBtn.textContent = state.saving ? "保存中…" : hasProjDirty && !state.siteDirty ? "保存排序" : "保存更改";
+      saveBtn.disabled = state.saving;
     }
+  }
+
+  function catLabel(id) {
+    return getByPath(state.siteConfig, `categories.${id}.label`) || CATEGORY_MAP[id] || id;
   }
 
   // ──── 主画布视图路由渲染 ────
@@ -205,12 +216,10 @@ function bootNotionAdmin() {
       state.openProjIdx = null;
     }
 
-    if (state.section === "posts" || state.section === "notes" || state.section === "pages") {
+    if (state.section === "posts" || state.section === "pages") {
       renderDocsDatabase();
     } else if (state.section === "projects") {
       renderProjectsDatabase();
-    } else if (state.section === "links") {
-      renderLinksDatabase();
     } else if (state.section === "media") {
       renderMediaDatabase();
     } else if (state.section === "settings") {
@@ -234,21 +243,31 @@ function bootNotionAdmin() {
       ? `<div class="n-db-tabs">
           ${[
             ["all", "全部"],
-            ["notes", "学习笔记"],
-            ["agent", "Agent 实验"],
-            ["tools", "工具"],
-            ["project", "项目记录"],
+            ["notes", catLabel("notes")],
+            ["agent", catLabel("agent")],
+            ["tools", catLabel("tools")],
+            ["project", catLabel("project")],
             ["draft", "草稿"],
           ]
-            .map(([id, label]) => `<button type="button" class="n-db-tab${state.subTab === id ? " is-active" : ""}" data-subtab="${id}">${label}</button>`)
+            .map(([id, label]) => `<button type="button" class="n-db-tab${state.subTab === id ? " is-active" : ""}" data-subtab="${id}">${esc(label)}</button>`)
             .join("")}
         </div>`
       : `<div class="n-db-tabs"><span class="n-db-tab is-active">全部条目 (${rows.length})</span></div>`;
 
+    const postsTitle = getByPath(state.siteConfig, "pages.posts.title") || "文章";
+    const postsLead = getByPath(state.siteConfig, "pages.posts.lead");
+
     canvas.innerHTML = `<div class="n-page-wrap">
       <div class="n-db-header">
-        <h1 class="n-db-title">${SECTION_NAMES[sec]}</h1>
-        ${sec !== "pages" ? `<button type="button" class="n-primary-btn" data-create-doc="${sec}">新建${sec === "notes" ? "想法" : "文章"}</button>` : ""}
+        ${
+          isPosts
+            ? `<div class="n-db-head-copy">
+                <input type="text" class="n-db-title-input" data-sf="pages.posts.title" value="${esc(postsTitle)}" placeholder="文章页大标题…" title="点击直接修改 /posts 页面大标题" />
+                <textarea rows="1" class="n-db-lead-input" data-sf="pages.posts.lead" placeholder="点击编辑 /posts 页面顶部副标题导语（留空则不显示）…">${esc(postsLead)}</textarea>
+              </div>
+              <button type="button" class="n-primary-btn" style="margin-top:6px;flex:none" data-create-doc="posts">新建文章</button>`
+            : `<h1 class="n-db-title">${SECTION_NAMES[sec]}</h1>`
+        }
       </div>
       <div class="n-db-bar">
         ${tabsHtml}
@@ -268,7 +287,7 @@ function bootNotionAdmin() {
             rows.length
               ? rows
                   .map((d) => {
-                    const t = d.meta.title || (d.kind === "notes" ? d.body.replace(/\s+/g, " ").trim().slice(0, 36) || d.slug : d.slug);
+                    const t = d.meta.title || d.slug;
                     return `<tr class="n-row-click" data-open-doc="${esc(d.id)}">
                       <td>
                         <div class="n-cell-title">
@@ -276,7 +295,7 @@ function bootNotionAdmin() {
                           ${d.meta.description ? `<span class="n-cell-sub">— ${esc(d.meta.description)}</span>` : ""}
                         </div>
                       </td>
-                      ${isPosts ? `<td><span class="n-tag">${esc(CATEGORY_MAP[d.meta.category] || d.meta.category)}</span></td>` : ""}
+                      ${isPosts ? `<td><span class="n-tag">${esc(catLabel(d.meta.category))}</span></td>` : ""}
                       <td style="color:var(--n-muted);font-variant-numeric:tabular-nums">${esc(d.meta.date || "")}</td>
                       <td>${d.meta.draft ? '<span class="n-tag is-amber">草稿</span>' : '<span class="n-tag is-blue">已发布</span>'}</td>
                     </tr>`;
@@ -287,6 +306,10 @@ function bootNotionAdmin() {
         </tbody>
       </table>
     </div>`;
+    canvas.querySelectorAll(".n-db-lead-input").forEach((el) => {
+      el.style.height = "auto";
+      el.style.height = `${el.scrollHeight}px`;
+    });
   }
 
   // 2. Notion 单页无框文档编辑页（文章 / 短想法 / 页面）
@@ -310,10 +333,10 @@ function bootNotionAdmin() {
                 <div class="n-prop-key">分类</div>
                 <div class="n-prop-val">
                   <select data-doc-cat>
-                    <option value="notes"${doc.meta.category === "notes" ? " selected" : ""}>学习笔记</option>
-                    <option value="agent"${doc.meta.category === "agent" ? " selected" : ""}>Agent 实验</option>
-                    <option value="tools"${doc.meta.category === "tools" ? " selected" : ""}>工具</option>
-                    <option value="project"${doc.meta.category === "project" ? " selected" : ""}>项目记录</option>
+                    <option value="notes"${doc.meta.category === "notes" ? " selected" : ""}>${esc(catLabel("notes"))}</option>
+                    <option value="agent"${doc.meta.category === "agent" ? " selected" : ""}>${esc(catLabel("agent"))}</option>
+                    <option value="tools"${doc.meta.category === "tools" ? " selected" : ""}>${esc(catLabel("tools"))}</option>
+                    <option value="project"${doc.meta.category === "project" ? " selected" : ""}>${esc(catLabel("project"))}</option>
                   </select>
                 </div>
               </div>
@@ -401,11 +424,16 @@ function bootNotionAdmin() {
     const rows = state.projects
       .map((p, idx) => ({ p, idx }))
       .filter(({ p }) => !q || `${p.name} ${p.summary} ${p.description}`.toLowerCase().includes(q));
+    const projTitle = getByPath(state.siteConfig, "pages.projects.title") || "项目";
+    const projLead = getByPath(state.siteConfig, "pages.projects.lead");
 
     canvas.innerHTML = `<div class="n-page-wrap">
       <div class="n-db-header">
-        <h1 class="n-db-title">项目展示</h1>
-        <button type="button" class="n-primary-btn" data-create-proj>新建项目</button>
+        <div class="n-db-head-copy">
+          <input type="text" class="n-db-title-input" data-sf="pages.projects.title" value="${esc(projTitle)}" placeholder="项目页大标题…" title="点击直接修改 /projects 页面大标题" />
+          <textarea rows="1" class="n-db-lead-input" data-sf="pages.projects.lead" placeholder="点击编辑 /projects 页面顶部副标题导语（留空则不显示）…">${esc(projLead)}</textarea>
+        </div>
+        <button type="button" class="n-primary-btn" style="margin-top:6px;flex:none" data-create-proj>新建项目</button>
       </div>
       <div class="n-db-bar">
         <div class="n-db-tabs"><span class="n-db-tab is-active">全部项目 (${rows.length})</span></div>
@@ -446,6 +474,10 @@ function bootNotionAdmin() {
         </tbody>
       </table>
     </div>`;
+    canvas.querySelectorAll(".n-db-lead-input").forEach((el) => {
+      el.style.height = "auto";
+      el.style.height = `${el.scrollHeight}px`;
+    });
   }
 
   // 4. Notion 单页无边框项目详情页（GitHub 自动拉取 + 视频/海报上传）
@@ -540,48 +572,7 @@ function bootNotionAdmin() {
     </div>`;
   }
 
-  // 5. Notion 行内可编辑友链表格
-  function renderLinksDatabase() {
-    canvas.innerHTML = `<div class="n-page-wrap">
-      <div class="n-db-header">
-        <h1 class="n-db-title">友情链接</h1>
-        <button type="button" class="n-primary-btn" data-create-link>添加友链</button>
-      </div>
-      <p style="color:var(--n-muted);margin:0 0 16px;font-size:13.5px">点击任意单元格即可直接修改，改完点击右上角「保存友链」同步上线。</p>
-      <table class="n-table">
-        <thead>
-          <tr>
-            <th style="width:160px">站点名称</th>
-            <th style="width:220px">网址</th>
-            <th>一句话介绍</th>
-            <th style="width:200px">头像</th>
-            <th style="width:50px"></th>
-          </tr>
-        </thead>
-        <tbody>
-          ${state.links
-            .map(
-              (l, idx) => `<tr>
-                <td><input class="n-inline-input" data-lf="${idx}:name" value="${esc(l.name)}" /></td>
-                <td><input class="n-inline-input" data-lf="${idx}:url" value="${esc(l.url)}" /></td>
-                <td><input class="n-inline-input" data-lf="${idx}:description" value="${esc(l.description)}" /></td>
-                <td>
-                  <div style="display:flex;align-items:center;gap:6px">
-                    <img src="${esc(resolveAssetUrl(l.avatar))}" alt="" width="22" height="22" style="border-radius:50%;object-fit:cover;flex:none" />
-                    <button type="button" class="n-mini-action" data-link-favicon="${idx}">抓图标</button>
-                    <button type="button" class="n-mini-action" data-link-avatar="${idx}">传图</button>
-                  </div>
-                </td>
-                <td><button type="button" class="n-ghost-btn is-danger" style="padding:0 6px;height:24px" data-rm-link="${idx}">×</button></td>
-              </tr>`,
-            )
-            .join("")}
-        </tbody>
-      </table>
-    </div>`;
-  }
-
-  // 6. 媒体与视频平铺视图
+  // 5. 媒体与视频平铺视图
   function renderMediaDatabase() {
     const list = state.subTab === "all" ? state.media : state.media.filter((m) => m.bucket === state.subTab);
     canvas.innerHTML = `<div class="n-page-wrap">
@@ -626,38 +617,85 @@ function bootNotionAdmin() {
     </div>`;
   }
 
-  // 7. Notion 无边框属性行：站点全局设置
+  // 6. Notion 无边框属性行：全站文案与设置
   function renderSettingsPage() {
-    const fields = [
-      ["博客标题", "title", "text"],
-      ["首页大标语", "tagline", "text"],
-      ["全站描述", "description", "text"],
-      ["站点域名", "url", "url"],
-      ["作者署名", "author.name", "text"],
-      ["徽标缩写", "author.initials", "text"],
-      ["GitHub 账号", "author.github", "text"],
-      ["联系邮箱", "author.email", "email"],
-      ["所在地描述", "author.location", "text"],
-      ["Giscus 仓库", "giscus.repo", "text"],
-      ["Giscus RepoID", "giscus.repoId", "text"],
-      ["Giscus 分类", "giscus.category", "text"],
-      ["Giscus CatID", "giscus.categoryId", "text"],
-      ["Umami 脚本", "umami.scriptUrl", "url"],
-      ["Umami ID", "umami.websiteId", "text"],
+    const groups = [
+      {
+        title: "首页与个人名片",
+        fields: [
+          ["博客标题", "title", "text"],
+          ["首页大标语", "tagline", "text"],
+          ["首页导语", "description", "text"],
+          ["主按钮文案", "home.primaryCta", "text"],
+          ["次按钮文案", "home.secondaryCta", "text"],
+          ["精选栏标题", "home.featuredHeading", "text"],
+          ["文章栏标题", "home.latestHeading", "text"],
+          ["作者署名", "author.name", "text"],
+          ["徽标缩写", "author.initials", "text"],
+          ["GitHub 账号", "author.github", "text"],
+          ["联系邮箱", "author.email", "email"],
+          ["页脚附加语", "footerNote", "text"],
+        ],
+      },
+      {
+        title: "各栏目页面标题与副标题（导语）",
+        fields: [
+          ["项目页标题", "pages.projects.title", "text"],
+          ["项目页导语", "pages.projects.lead", "text"],
+          ["文章页标题", "pages.posts.title", "text"],
+          ["文章页导语", "pages.posts.lead", "text"],
+          ["归档页标题", "pages.archive.title", "text"],
+          ["归档页导语", "pages.archive.lead", "text"],
+          ["分类页标题", "pages.categories.title", "text"],
+          ["分类页导语", "pages.categories.lead", "text"],
+          ["标签页标题", "pages.tags.title", "text"],
+          ["标签页导语", "pages.tags.lead", "text"],
+        ],
+      },
+      {
+        title: "文章四大分类名称与说明（/categories）",
+        fields: [
+          ["分类 1 名称", "categories.notes.label", "text"],
+          ["分类 1 说明", "categories.notes.description", "text"],
+          ["分类 2 名称", "categories.agent.label", "text"],
+          ["分类 2 说明", "categories.agent.description", "text"],
+          ["分类 3 名称", "categories.tools.label", "text"],
+          ["分类 3 说明", "categories.tools.description", "text"],
+          ["分类 4 名称", "categories.project.label", "text"],
+          ["分类 4 说明", "categories.project.description", "text"],
+        ],
+      },
+      {
+        title: "站点域名、评论与统计集成",
+        fields: [
+          ["站点域名", "url", "url"],
+          ["Giscus 仓库", "giscus.repo", "text"],
+          ["Giscus RepoID", "giscus.repoId", "text"],
+          ["Giscus 分类", "giscus.category", "text"],
+          ["Giscus CatID", "giscus.categoryId", "text"],
+          ["Umami 脚本", "umami.scriptUrl", "url"],
+          ["Umami ID", "umami.websiteId", "text"],
+        ],
+      },
     ];
     canvas.innerHTML = `<div class="n-doc-wrap">
-      <h1 class="n-db-title" style="margin-bottom:8px">站点设置</h1>
-      <p style="color:var(--n-muted);margin:0 0 22px">直接点击对应属性行修改，保存后同步更新至 src/data/site.json。</p>
-      <div class="n-props" style="border-bottom:0">
-        ${fields
-          .map(
-            ([label, key, type]) => `<div class="n-prop-row">
-              <div class="n-prop-key">${label}</div>
-              <div class="n-prop-val"><input type="${type}" data-sf="${key}" value="${esc(getByPath(state.siteConfig, key))}" placeholder="未填写" /></div>
-            </div>`,
-          )
-          .join("")}
-      </div>
+      <h1 class="n-db-title" style="margin-bottom:8px">站点设置与页面文案</h1>
+      <p style="color:var(--n-muted);margin:0 0 18px">集中管理首页、项目页、文章页、归档/分类/标签页的所有标题与导语文案（也可在「文章」「项目展示」顶部直接点击修改）。</p>
+      ${groups
+        .map(
+          (g) => `<div class="n-sec-heading">${g.title}</div>
+          <div class="n-props" style="border-bottom:0;margin-bottom:6px;padding-bottom:6px">
+            ${g.fields
+              .map(
+                ([label, key, type]) => `<div class="n-prop-row">
+                  <div class="n-prop-key">${label}</div>
+                  <div class="n-prop-val"><input type="${type}" data-sf="${key}" value="${esc(getByPath(state.siteConfig, key))}" placeholder="留空则不显示或使用默认" /></div>
+                </div>`,
+              )
+              .join("")}
+          </div>`,
+        )
+        .join("")}
     </div>`;
   }
 
@@ -675,7 +713,7 @@ function bootNotionAdmin() {
           state.saving = false; syncTopbar(); toast("请填写文章标题", "warn"); return;
         }
         if (doc.isNew && doc.kind !== "pages") {
-          const slug = slugifyInput(doc.slug || doc.meta.title, doc.kind === "notes" ? `${doc.meta.date}-note` : "post");
+          const slug = slugifyInput(doc.slug || doc.meta.title, "post");
           doc.slug = slug;
           doc.path = `src/content/${doc.kind}/${slug}.md`;
           doc.id = doc.path;
@@ -684,31 +722,31 @@ function bootNotionAdmin() {
         const raw = serializeMarkdownDoc(doc.kind, doc.meta, doc.body);
         const res = await state.store.saveFile(doc.path, raw, doc.sha, `content(${doc.kind}): 更新 ${doc.meta.title || doc.slug}`);
         doc.sha = res.sha || doc.sha; doc.isNew = false; doc.dirty = false; doc.savedRaw = raw;
-      } else if (state.openProjIdx != null || state.section === "projects") {
-        const clean = state.projects.map((p) => ({
-          slug: slugifyInput(p.slug || p.name, "project"),
-          name: p.name || "unnamed",
-          summary: p.summary || p.title || p.name || "",
-          title: p.title || p.summary || p.name || "",
-          description: p.description || "",
-          category: p.category || "web",
-          tags: Array.isArray(p.tags) ? p.tags : [],
-          repo: p.repo || p.name || "",
-          stars: Number(p.stars) || 0,
-          language: p.language || "TypeScript",
-          featured: Boolean(p.featured),
-          poster: p.poster || "/posters/local-rag.svg",
-          ...(p.video?.trim() ? { video: p.video.trim() } : {}),
-          ...(p.duration?.trim() ? { duration: p.duration.trim() } : {}),
-        }));
-        const res = await state.store.saveFile("src/data/projects.json", `${JSON.stringify(clean, null, 2)}\n`, state.projectsSha, "content(projects): 更新项目列表");
-        state.projectsSha = res.sha || state.projectsSha; state.projectsDirty = false;
-      } else if (state.section === "links") {
-        const res = await state.store.saveFile("src/data/links.json", `${JSON.stringify(state.links, null, 2)}\n`, state.linksSha, "content(links): 更新友情链接");
-        state.linksSha = res.sha || state.linksSha; state.linksDirty = false;
-      } else if (state.section === "settings") {
-        const res = await state.store.saveFile("src/data/site.json", `${JSON.stringify(state.siteConfig, null, 2)}\n`, state.siteSha, "config: 更新站点设置");
-        state.siteSha = res.sha || state.siteSha; state.siteDirty = false;
+      } else {
+        if (state.openProjIdx != null || (state.section === "projects" && state.projectsDirty)) {
+          const clean = state.projects.map((p) => ({
+            slug: slugifyInput(p.slug || p.name, "project"),
+            name: p.name || "unnamed",
+            summary: p.summary || p.title || p.name || "",
+            title: p.title || p.summary || p.name || "",
+            description: p.description || "",
+            category: p.category || "web",
+            tags: Array.isArray(p.tags) ? p.tags : [],
+            repo: p.repo || p.name || "",
+            stars: Number(p.stars) || 0,
+            language: p.language || "TypeScript",
+            featured: Boolean(p.featured),
+            poster: p.poster || "/posters/local-rag.svg",
+            ...(p.video?.trim() ? { video: p.video.trim() } : {}),
+            ...(p.duration?.trim() ? { duration: p.duration.trim() } : {}),
+          }));
+          const res = await state.store.saveFile("src/data/projects.json", `${JSON.stringify(clean, null, 2)}\n`, state.projectsSha, "content(projects): 更新项目列表");
+          state.projectsSha = res.sha || state.projectsSha; state.projectsDirty = false;
+        }
+        if (state.siteDirty || state.section === "settings") {
+          const res = await state.store.saveFile("src/data/site.json", `${JSON.stringify(state.siteConfig, null, 2)}\n`, state.siteSha, "config: 更新站点文案与设置");
+          state.siteSha = res.sha || state.siteSha; state.siteDirty = false;
+        }
       }
       state.saving = false;
       syncTopbar();
@@ -1019,9 +1057,14 @@ function bootNotionAdmin() {
 
     if (t.dataset.sf) {
       const key = t.dataset.sf;
-      setByPath(state.siteConfig, key, t.value);
-      if (key === "author.github") setByPath(state.siteConfig, "social.github", `https://github.com/${t.value.trim()}`);
-      if (key === "author.email") setByPath(state.siteConfig, "social.email", `mailto:${t.value.trim()}`);
+      const val = t.tagName === "TEXTAREA" ? t.value.replace(/\r?\n/g, " ") : t.value;
+      setByPath(state.siteConfig, key, val);
+      if (key === "author.github") setByPath(state.siteConfig, "social.github", `https://github.com/${val.trim()}`);
+      if (key === "author.email") setByPath(state.siteConfig, "social.email", `mailto:${val.trim()}`);
+      if (t.classList.contains("n-db-lead-input")) {
+        t.style.height = "auto";
+        t.style.height = `${t.scrollHeight}px`;
+      }
       state.siteDirty = true;
       syncTopbar();
     }
@@ -1064,6 +1107,7 @@ function bootNotionAdmin() {
     try {
       const prof = await store.loadProfile();
       const d = await store.listAll(seedBundle);
+      d.siteConfig = mergeDefaults(d.siteConfig, seedBundle.site);
       Object.assign(state, { store, ...d, projectsDirty: false, linksDirty: false, siteDirty: false });
       const nameEl = $("[data-user-name]");
       const avEl = $("[data-user-avatar]");

@@ -13,5 +13,5 @@ const links = [
   <nav aria-label="更多">
     {links.map((item) => <a href={item.href}>{item.label}</a>)}
   </nav>
-  <p>© {year} {site.author.name}</p>
+  <p>© {year} {site.author.name}{site.footerNote ? ` · ${site.footerNote}` : ""}</p>
 </footer>

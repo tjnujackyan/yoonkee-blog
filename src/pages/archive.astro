@@ -1,9 +1,12 @@
 ---
 import Base from "../layouts/Base.astro";
+import { site } from "../config";
 import { getPosts, postHref } from "../lib/content";
 import { formatDay } from "../lib/format";
 
 const posts = await getPosts();
+const pageTitle = site.pages?.archive?.title || "归档";
+const pageLead = site.pages?.archive?.lead || "";
 const years = new Map<number, Map<number, typeof posts>>();
 for (const post of posts) {
   const year = post.data.date.getUTCFullYear();
@@ -15,11 +18,11 @@ for (const post of posts) {
 }
 ---
 
-<Base title="归档" description="按年份和月份排列的全部文章。">
+<Base title={pageTitle} description={pageLead || "按年份和月份排列的全部文章。"}>
   <main id="content" class="wrap" data-pagefind-body>
-    <h1 class="page-title" data-pagefind-meta="title">归档</h1>
-    <span class="sr" data-pagefind-meta="kind">归档</span>
-    <p class="page-lead">一条时间线。新的在上面。</p>
+    <h1 class="page-title" data-pagefind-meta="title">{pageTitle}</h1>
+    <span class="sr" data-pagefind-meta="kind">{pageTitle}</span>
+    {pageLead && <p class="page-lead">{pageLead}</p>}
     {
       [...years.entries()].map(([year, months]) => (
         <section class="stack">

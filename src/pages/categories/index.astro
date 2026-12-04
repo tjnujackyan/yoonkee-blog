@@ -1,16 +1,18 @@
 ---
 import Base from "../../layouts/Base.astro";
-import { categories } from "../../config";
+import { categories, site } from "../../config";
 import { categoryCounts, categoryHref } from "../../lib/content";
 
 const counts = await categoryCounts();
+const pageTitle = site.pages?.categories?.title || "分类";
+const pageLead = site.pages?.categories?.lead || "";
 ---
 
-<Base title="分类" description="文章按学习笔记、Agent 实验、工具和项目记录分成四类。">
+<Base title={pageTitle} description={pageLead || site.description}>
   <main id="content" class="wrap" data-pagefind-body>
-    <h1 class="page-title" data-pagefind-meta="title">分类</h1>
-    <span class="sr" data-pagefind-meta="kind">分类</span>
-    <p class="page-lead">四类就够了。写的时候选一个，不要为分类再开一页表格。</p>
+    <h1 class="page-title" data-pagefind-meta="title">{pageTitle}</h1>
+    <span class="sr" data-pagefind-meta="kind">{pageTitle}</span>
+    {pageLead && <p class="page-lead">{pageLead}</p>}
     <ul class="cat-list">
       {
         categories.map((category) => (

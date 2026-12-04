@@ -1,16 +1,19 @@
 ---
 import Base from "../../layouts/Base.astro";
+import { site } from "../../config";
 import { categoryName, getPosts, minutesFor, postHref } from "../../lib/content";
 import { formatDate } from "../../lib/format";
 
 const posts = await getPosts();
+const pageTitle = site.pages?.posts?.title || "文章";
+const pageLead = site.pages?.posts?.lead || "";
 ---
 
-<Base title="文章" description="学习 AI 的过程记录：实验、笔记和项目背后的决定。">
+<Base title={pageTitle} description={pageLead || site.description}>
   <main id="content" class="wrap" data-pagefind-body>
-    <h1 class="page-title" data-pagefind-meta="title">文章</h1>
-    <span class="sr" data-pagefind-meta="kind">文章</span>
-    <p class="page-lead">按时间倒序。写完才算数，草稿不会出现在这里。</p>
+    <h1 class="page-title" data-pagefind-meta="title">{pageTitle}</h1>
+    <span class="sr" data-pagefind-meta="kind">{pageTitle}</span>
+    {pageLead && <p class="page-lead">{pageLead}</p>}
     {
       posts.length === 0 ? (
         <p class="empty">还没有公开的文章。</p>
