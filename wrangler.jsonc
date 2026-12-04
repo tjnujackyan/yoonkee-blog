@@ -5,6 +5,7 @@
   "assets": {
     "directory": "./dist",
     "binding": "ASSETS",
+    "run_worker_first": ["/api/*"],
     // build.format is unset, so Astro's default is "directory" (dist/<route>/index.html).
     // trailingSlash is "never": serve those files at /route and redirect /route/ to /route.
     "html_handling": "drop-trailing-slash",

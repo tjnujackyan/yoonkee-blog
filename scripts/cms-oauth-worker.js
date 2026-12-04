@@ -80,17 +80,17 @@ export default {
       const status = data.access_token ? "success" : "error";
       const payload = data.access_token
         ? { token: data.access_token, provider: "github" }
-        : { message: data.error_description || data.error || "OAuth 换取 Token 失败" };
+        : { error: data.error_description || data.error || "OAuth 换取 Token 失败" };
 
       const message = `authorization:github:${status}:${JSON.stringify(payload)}`;
-      const html = `<!doctype html><meta charset="utf-8"><title>正在完成登录…</title><script>
+      const html = `<!doctype html><meta charset="utf-8"><title>正在完成登录…</title><p style="font:14px/1.6 system-ui,sans-serif;padding:24px;color:#555">正在返回管理后台…</p><script>
         (function() {
           const msg = ${JSON.stringify(message)};
           function onMessage(e) {
             if (e.origin !== window.location.origin) return;
-            window.opener.postMessage(msg, e.origin);
             window.removeEventListener("message", onMessage, false);
-            window.close();
+            window.opener.postMessage(msg, e.origin);
+            setTimeout(function() { window.close(); }, 600);
           }
           window.addEventListener("message", onMessage, false);
           if (window.opener) {
