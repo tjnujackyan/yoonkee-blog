@@ -1,0 +1,327 @@
+---
+import "../styles/global.css";
+import "../styles/admin.css";
+import skySource from "../scripts/sky.js?raw";
+import unfurlSeed from "../data/unfurl-cache.json";
+import { getNotes, getPosts } from "../lib/content";
+import { site } from "../config";
+
+const localSeedDocs = [
+  ...(await getPosts()).slice(0, 6).map((p) => ({
+    path: `src/content/posts/${p.id}.md`,
+    title: p.data.title,
+    description: p.data.description,
+    date: p.data.date.toISOString().slice(0, 10),
+    category: p.data.category,
+    tags: p.data.tags,
+    draft: p.data.draft,
+    body: p.body || "",
+  })),
+  ...(await getNotes()).slice(0, 4).map((n) => ({
+    path: `src/content/notes/${n.id}.md`,
+    title: n.data.title || "",
+    description: "",
+    date: n.data.date.toISOString().slice(0, 10),
+    category: "notes",
+    tags: [],
+    draft: n.data.draft,
+    body: n.body || "",
+  })),
+];
+---
+
+<!doctype html>
+<html lang="zh-CN" class="is-studio" data-ink="dark" data-sky-mode="auto">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex, nofollow" />
+    <title>写作台 · {site.title}</title>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <script is:inline set:html={skySource}></script>
+  </head>
+  <body>
+    <!-- 延续博客同款实时晨昏动态天空 -->
+    <div class="sky" aria-hidden="true">
+      <div class="sky-base"></div>
+      <div class="sky-sun"></div>
+      <div class="celestial" data-celestial>
+        <img class="orb sun" src="/art/sun.webp" width="794" height="807" alt="" decoding="async" loading="lazy" />
+        <img class="orb moon" src="/art/moon.webp" width="700" height="743" alt="" decoding="async" loading="lazy" />
+        <img class="cloud c1" src="/art/cloud1.webp" width="900" height="446" alt="" decoding="async" loading="lazy" />
+        <img class="cloud c2" src="/art/cloud2.webp" width="900" height="506" alt="" decoding="async" loading="lazy" />
+        <img class="cloud c3" src="/art/cloud3.webp" width="748" height="376" alt="" decoding="async" loading="lazy" />
+        <div class="stars" aria-hidden="true">
+          <i style="left:8%;top:12%"></i><i style="left:22%;top:18%"></i><i style="left:38%;top:9%"></i>
+          <i style="left:54%;top:16%"></i><i style="left:71%;top:11%"></i><i style="left:86%;top:20%"></i>
+        </div>
+      </div>
+    </div>
+    <div class="studio-backdrop-veil" aria-hidden="true"></div>
+
+    <!-- 灵动岛式顶部状态反馈胶囊 -->
+    <div class="studio-toast" data-studio-toast role="status" aria-live="polite">
+      <i class="studio-toast-dot" aria-hidden="true"></i>
+      <span data-toast-text>准备就绪</span>
+    </div>
+
+    <!-- 三栏悬浮 Liquid Glass 工作台 -->
+    <main class="studio-shell" data-studio-shell>
+      <!-- 第一栏：左侧导航舱 -->
+      <aside class="studio-pane studio-rail" aria-label="内容导航">
+        <div class="studio-brand">
+          <div class="studio-brand-badge">{site.author.initials}</div>
+          <div class="studio-brand-copy">
+            <strong>{site.title} · 写作台</strong>
+            <span data-repo-subtitle>tjnujackyan/yoonkee-blog</span>
+          </div>
+        </div>
+
+        <div class="studio-nav-group">
+          <span class="studio-nav-label">内容库</span>
+          <button type="button" class="studio-nav-btn is-active" data-nav-target="posts" data-nav-cat="all">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line></svg>
+            <span>文章</span>
+            <span class="studio-nav-count" data-count="posts">0</span>
+          </button>
+
+          <div class="studio-subnav">
+            <button type="button" class="studio-nav-btn" data-nav-target="posts" data-nav-cat="notes">
+              <span>学习笔记</span>
+              <span class="studio-nav-count" data-count="cat-notes">0</span>
+            </button>
+            <button type="button" class="studio-nav-btn" data-nav-target="posts" data-nav-cat="agent">
+              <span>Agent 实验</span>
+              <span class="studio-nav-count" data-count="cat-agent">0</span>
+            </button>
+            <button type="button" class="studio-nav-btn" data-nav-target="posts" data-nav-cat="tools">
+              <span>工具</span>
+              <span class="studio-nav-count" data-count="cat-tools">0</span>
+            </button>
+            <button type="button" class="studio-nav-btn" data-nav-target="posts" data-nav-cat="project">
+              <span>项目记录</span>
+              <span class="studio-nav-count" data-count="cat-project">0</span>
+            </button>
+            <button type="button" class="studio-nav-btn" data-nav-target="posts" data-nav-cat="draft">
+              <span>草稿箱</span>
+              <span class="studio-nav-count" data-count="cat-draft">0</span>
+            </button>
+          </div>
+
+          <button type="button" class="studio-nav-btn" data-nav-target="notes">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>
+            <span>短想法</span>
+            <span class="studio-nav-count" data-count="notes">0</span>
+          </button>
+
+          <button type="button" class="studio-nav-btn" data-nav-target="pages">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
+            <span>现在页 (/now)</span>
+            <span class="studio-nav-count" data-count="pages">1</span>
+          </button>
+
+          <button type="button" class="studio-nav-btn" data-nav-target="media">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect><circle cx="8.5" cy="8.5" r="1.5"></circle><polyline points="21 15 16 10 5 21"></polyline></svg>
+            <span>媒体图库</span>
+            <span class="studio-nav-count" data-count="media">0</span>
+          </button>
+        </div>
+
+        <div class="studio-rail-foot">
+          <div class="studio-account">
+            <span class="studio-account-fallback" data-user-avatar>{site.author.initials}</span>
+            <div class="studio-account-meta">
+              <strong data-user-name>{site.author.name}</strong>
+              <span data-user-sub>@tjnujackyan</span>
+            </div>
+          </div>
+          <div class="studio-rail-actions">
+            <button type="button" class="studio-mini-btn" data-toggle-theme title="切换日间/夜间玻璃外观">日 / 夜</button>
+            <a href="/" target="_blank" class="studio-mini-btn" title="在新标签打开博客前台">前台 ↗</a>
+            <button type="button" class="studio-mini-btn" data-logout title="断开当前账号连接">退出</button>
+          </div>
+        </div>
+      </aside>
+
+      <!-- 第二栏：中间内容列表舱 -->
+      <section class="studio-pane studio-list-pane" aria-label="文档列表">
+        <div class="studio-list-head">
+          <div class="studio-list-title-row">
+            <h2 data-list-title>全部文章</h2>
+            <button type="button" class="studio-new-btn" data-new-doc>+ 写文章</button>
+          </div>
+          <div class="studio-search-box">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-4-4"></path></svg>
+            <input type="search" placeholder="筛选标题、正文或标签…" data-list-search autocomplete="off" />
+          </div>
+        </div>
+        <div class="studio-items" data-studio-items>
+          <div class="studio-empty-list">连接仓库后在此显示全部内容</div>
+        </div>
+      </section>
+
+      <!-- 第三栏：右侧沉浸式编辑与实时预览舱 -->
+      <section class="studio-pane studio-workspace" aria-label="编辑与实时预览">
+        <div class="studio-editor-wrap" data-editor-wrap>
+          <!-- 顶部控制条 -->
+          <header class="studio-topbar">
+            <div class="studio-topbar-left">
+              <button type="button" class="studio-icon-btn" data-toggle-focus title="展开 / 收起侧边栏专注写作">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="3" width="18" height="18" rx="3"></rect><line x1="9" y1="3" x2="9" y2="21"></line></svg>
+              </button>
+              <label class="studio-slug-pill" title="URL 路径别名（新建时可自定义英文 slug）">
+                <span data-slug-prefix>/posts/</span>
+                <input type="text" data-slug-input value="" spellcheck="false" placeholder="url-slug" />
+              </label>
+            </div>
+
+            <!-- glisse 原版清澈透镜分段控件 -->
+            <div class="seg studio-mode-seg" role="radiogroup" aria-label="编辑视图切换" data-mode-seg>
+              <span class="seg-pill" data-seg-pill data-liquid aria-hidden="true"></span>
+              <button type="button" role="radio" aria-checked="true" data-view-mode="split">分栏</button>
+              <button type="button" role="radio" aria-checked="false" data-view-mode="edit">仅编辑</button>
+              <button type="button" role="radio" aria-checked="false" data-view-mode="preview">仅预览</button>
+            </div>
+
+            <div class="studio-topbar-right">
+              <span class="studio-sync-state" data-sync-state>已同步</span>
+              <button type="button" class="studio-icon-btn is-danger" data-delete-doc title="删除当前条目">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path><path d="M10 11v6M14 11v6"></path></svg>
+              </button>
+              <button type="button" class="studio-save-btn" data-save-doc>保存并发布</button>
+            </div>
+          </header>
+
+          <!-- 标题与胶囊元数据区 -->
+          <div class="studio-meta-zone">
+            <input type="text" class="studio-title-input" data-meta-title placeholder="输入文章标题…" autocomplete="off" />
+            <textarea rows="1" class="studio-desc-input" data-meta-desc placeholder="一句话摘要（用于文章列表、搜索预览与社交卡片）…"></textarea>
+
+            <div class="studio-props-row">
+              <label class="studio-prop-pill" data-prop-cat-wrap>
+                <span>分类</span>
+                <select data-meta-category>
+                  <option value="notes">学习笔记</option>
+                  <option value="agent">Agent 实验</option>
+                  <option value="tools">工具</option>
+                  <option value="project">项目记录</option>
+                </select>
+              </label>
+
+              <label class="studio-prop-pill">
+                <span>日期</span>
+                <input type="date" data-meta-date />
+              </label>
+
+              <div class="studio-tags-bar" data-prop-tags-wrap>
+                <span data-tags-chips style="display:inline-flex;gap:5px;flex-wrap:wrap"></span>
+                <input type="text" data-tag-input placeholder="+ 标签回车" />
+              </div>
+
+              <label class="studio-switch-label" data-prop-draft-wrap>
+                <input type="checkbox" data-meta-draft />
+                <span class="studio-switch" aria-hidden="true"></span>
+                <span>草稿</span>
+              </label>
+            </div>
+          </div>
+
+          <!-- Markdown 快捷工具栏 -->
+          <div class="studio-toolbar" role="toolbar" aria-label="Markdown 格式工具">
+            <button type="button" class="studio-tool-btn" data-md-cmd="h2">H2</button>
+            <button type="button" class="studio-tool-btn" data-md-cmd="h3">H3</button>
+            <button type="button" class="studio-tool-btn" data-md-cmd="bold"><strong>B</strong></button>
+            <button type="button" class="studio-tool-btn" data-md-cmd="italic"><em>I</em></button>
+            <button type="button" class="studio-tool-btn" data-md-cmd="code">行内代码</button>
+            <button type="button" class="studio-tool-btn" data-md-cmd="codeblock">代码块</button>
+            <button type="button" class="studio-tool-btn" data-md-cmd="quote">引用</button>
+            <button type="button" class="studio-tool-btn" data-md-cmd="link">文字链接</button>
+            <span class="studio-tool-sep" aria-hidden="true"></span>
+            <button type="button" class="studio-tool-btn" data-md-cmd="card">✦ 插入预览卡片</button>
+            <button type="button" class="studio-tool-btn" data-md-cmd="image">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="3" width="18" height="18" rx="2"></rect><circle cx="8.5" cy="8.5" r="1.5"></circle><polyline points="21 15 16 10 5 21"></polyline></svg>
+              <span>上传图片</span>
+            </button>
+            <input type="file" accept="image/*" multiple hidden data-image-picker />
+          </div>
+
+          <!-- 双栏实时编辑与博客原貌预览舞台 -->
+          <div class="studio-stage" data-studio-stage data-view="split">
+            <div class="studio-editor-col" data-editor-col>
+              <textarea
+                class="studio-textarea"
+                data-body-input
+                placeholder="开始写作…&#10;&#10;• 将 X 推文、GitHub 仓库、站内路径（如 /posts/minimal-agent）或网页 URL 单独占一行粘贴，右侧即刻预览卡片效果；&#10;• 直接 Ctrl+V 粘贴剪贴板截图或拖入图片文件，自动上传至 /images 并插入光标处。"
+              ></textarea>
+              <div class="studio-drop-mask" aria-hidden="true">松开鼠标上传图片并插入正文</div>
+            </div>
+
+            <div class="studio-preview-col">
+              <div class="studio-preview-inner">
+                <div class="studio-preview-kicker" data-preview-kicker>实时排版预览</div>
+                <div class="prose" data-preview-inner></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 底部字数与快捷键提示 -->
+          <footer class="studio-footbar">
+            <span data-word-stats>0 字 · 约 1 分钟阅读</span>
+            <span>⌘ / Ctrl + S 保存发布 · 支持粘贴截图自动上传 · 单行链接自动变卡片</span>
+          </footer>
+        </div>
+
+        <!-- 媒体图库面板 -->
+        <div class="studio-media-view" data-media-view hidden>
+          <div class="studio-media-head">
+            <div>
+              <h2 style="font-size:20px">媒体图库</h2>
+              <p style="font-size:13px;color:var(--ink-faint);margin-top:4px">存储在仓库 public/images 目录下的全部图片，点击「复制」即可粘贴进正文。</p>
+            </div>
+            <button type="button" class="studio-save-btn" data-upload-media>+ 上传新图片</button>
+          </div>
+          <div class="studio-media-grid" data-media-grid></div>
+        </div>
+      </section>
+    </main>
+
+    <!-- 居中液态玻璃登录欢迎门户 -->
+    <div class="studio-auth-gate" data-auth-gate hidden>
+      <div class="studio-auth-card">
+        <div class="studio-auth-logo">{site.author.initials}</div>
+        <h1>{site.title} · 写作台</h1>
+        <p>与博客同款的沉浸式写作空间。连接 GitHub 后可直接在线写文章、发短想法、粘贴上传图片并自动触发构建上线。</p>
+
+        <div class="studio-auth-btns">
+          <button type="button" class="studio-auth-primary" data-login-github>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .5C5.65.5.5 5.65.5 12c0 5.09 3.29 9.4 7.86 10.93.58.1.79-.25.79-.56v-2.02c-3.2.7-3.87-1.38-3.87-1.38-.52-1.33-1.28-1.68-1.28-1.68-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.76 2.7 1.25 3.36.96.1-.75.4-1.25.73-1.54-2.55-.29-5.24-1.28-5.24-5.68 0-1.26.45-2.28 1.18-3.09-.12-.29-.51-1.46.11-3.05 0 0 .97-.31 3.17 1.18a11.02 11.02 0 0 1 5.78 0c2.2-1.49 3.16-1.18 3.16-1.18.63 1.59.24 2.76.12 3.05.74.81 1.18 1.83 1.18 3.09 0 4.41-2.7 5.38-5.26 5.67.41.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.56A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5z"></path></svg>
+            <span>使用 GitHub 账号登录</span>
+          </button>
+
+          <button type="button" class="studio-auth-secondary" data-login-local hidden>
+            打开本地仓库文件夹
+          </button>
+
+          <button type="button" class="studio-auth-secondary" data-login-demo hidden>
+            本地预览三栏工作台界面
+          </button>
+        </div>
+
+        <details class="studio-token-details">
+          <summary>或使用 GitHub 访问令牌（PAT）连接</summary>
+          <div class="studio-token-row">
+            <input type="password" data-token-input placeholder="粘贴 github_pat_..." autocomplete="off" />
+            <button type="button" data-token-connect>连接</button>
+          </div>
+        </details>
+      </div>
+    </div>
+
+    <!-- 注入构建期已缓存的外链元数据，实现 0ms 卡片预览 -->
+    <script type="application/json" id="studio-unfurl-seed" set:html={JSON.stringify(unfurlSeed).replace(/</g, "\\u003c")}></script>
+    <script type="application/json" id="studio-local-seed" set:html={JSON.stringify(localSeedDocs).replace(/</g, "\\u003c")}></script>
+    <script>
+      import "../scripts/admin.js";
+    </script>
+  </body>
+</html>
