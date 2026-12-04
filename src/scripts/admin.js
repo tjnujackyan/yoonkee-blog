@@ -19,10 +19,8 @@ import {
 
 const SECTION_NAMES = {
   posts: "文章",
-  notes: "短想法",
   projects: "项目展示",
-  pages: "关于与近况",
-  links: "友情链接",
+  about: "关于页面",
   media: "媒体与视频",
   settings: "站点设置",
 };
@@ -133,10 +131,7 @@ function bootNotionAdmin() {
   function updateSidebarCounts() {
     const setC = (k, n) => { const el = $(`[data-cnt="${k}"]`); if (el) el.textContent = String(n); };
     setC("posts", state.docs.filter((d) => d.kind === "posts").length);
-    setC("notes", state.docs.filter((d) => d.kind === "notes").length);
     setC("projects", state.projects.length);
-    setC("pages", state.docs.filter((d) => d.kind === "pages").length);
-    setC("links", state.links.length);
     setC("media", state.media.length);
     document.querySelectorAll("[data-nav]").forEach((b) => b.classList.toggle("is-active", b.dataset.nav === state.section));
   }
@@ -604,7 +599,6 @@ function bootNotionAdmin() {
             ["images", "文章配图"],
             ["posters", "项目海报"],
             ["media", "演示视频"],
-            ["avatars", "头像"],
           ]
             .map(([id, label]) => `<button type="button" class="n-db-tab${state.subTab === id ? " is-active" : ""}" data-subtab="${id}">${label}</button>`)
             .join("")}
@@ -650,7 +644,6 @@ function bootNotionAdmin() {
       ["Giscus CatID", "giscus.categoryId", "text"],
       ["Umami 脚本", "umami.scriptUrl", "url"],
       ["Umami ID", "umami.websiteId", "text"],
-      ["订阅表单地址", "newsletter.action", "url"],
     ];
     canvas.innerHTML = `<div class="n-doc-wrap">
       <h1 class="n-db-title" style="margin-bottom:8px">站点设置</h1>
@@ -764,8 +757,13 @@ function bootNotionAdmin() {
       state.section = btn.dataset.nav;
       state.subTab = "all";
       state.search = "";
-      state.openDocId = null;
       state.openProjIdx = null;
+      if (state.section === "about") {
+        const ab = state.docs.find((d) => d.path === "src/content/pages/about.md");
+        state.openDocId = ab ? ab.id : null;
+      } else {
+        state.openDocId = null;
+      }
       renderCanvas();
     }, { signal });
   });

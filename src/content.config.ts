@@ -15,22 +15,13 @@ const posts = defineCollection({
   }),
 });
 
-const notes = defineCollection({
-  loader: glob({ pattern: "**/*.md", base: "./src/content/notes" }),
-  schema: z.object({
-    date: z.coerce.date(),
-    title: z.string().optional(),
-    draft: z.boolean().default(false),
-  }),
-});
-
 const pages = defineCollection({
-  loader: glob({ pattern: "*.md", base: "./src/content/pages" }),
+  loader: glob({ pattern: "about.md", base: "./src/content/pages" }),
   schema: z.object({
-    title: z.string().default("页面"),
+    title: z.string().default("关于"),
     description: z.string(),
     updated: z.coerce.date(),
   }),
 });
 
-export const collections = { posts, notes, pages };
+export const collections = { posts, pages };

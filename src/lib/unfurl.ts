@@ -157,17 +157,13 @@ function resolveInternal(rawUrl: string): UnfurlData | null {
 
   const clean = pathname.replace(/\/$/, "");
   const postMatch = /^\/posts\/([a-z0-9-]+)$/i.exec(clean);
-  const noteMatch = /^\/notes\/([a-z0-9-]+)$/i.exec(clean);
-  if (!postMatch && !noteMatch) return null;
+  if (!postMatch) return null;
 
-  const isPost = Boolean(postMatch);
-  const slug = (postMatch?.[1] || noteMatch?.[1])!;
-  const candidates = isPost
-    ? [
-        path.join(process.cwd(), "src/content/posts", `${slug}.md`),
-        path.join(process.cwd(), "src/content/posts", `${slug}.mdx`),
-      ]
-    : [path.join(process.cwd(), "src/content/notes", `${slug}.md`)];
+  const slug = postMatch[1];
+  const candidates = [
+    path.join(process.cwd(), "src/content/posts", `${slug}.md`),
+    path.join(process.cwd(), "src/content/posts", `${slug}.mdx`),
+  ];
 
   const file = candidates.find((f) => fs.existsSync(f));
   if (!file) return null;
@@ -195,9 +191,9 @@ function resolveInternal(rawUrl: string): UnfurlData | null {
   return {
     kind: "internal",
     url: clean,
-    title: title || (isPost ? slug : `短想法 · ${dateStr}`),
+    title: title || slug,
     description: desc || plainBody.slice(0, 110),
-    badge: isPost ? `${categoryLabel(cat || "notes")} · 站内文章` : `短想法 · ${dateStr}`,
+    badge: `${categoryLabel(cat || "notes")} · 站内文章`,
     siteName: site.title,
   };
 }

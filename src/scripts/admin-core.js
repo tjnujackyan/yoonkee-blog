@@ -248,8 +248,8 @@ export class GitHubStore {
   }
   async listAll(seed) {
     const tree = (await this.api(`/repos/${REPO_OWNER}/${REPO_NAME}/git/trees/${REPO_BRANCH}?recursive=1&_=${Date.now()}`)).tree || [];
-    const mdFiles = tree.filter((i) => i.type === "blob" && /^src\/content\/(posts|notes|pages)\/[^/]+\.mdx?$/.test(i.path));
-    const mediaRe = /^public\/(images|posters|media|avatars)\/([^/]+\.(png|jpe?g|webp|gif|svg|avif|mp4|webm|mov))$/i;
+    const mdFiles = tree.filter((i) => i.type === "blob" && /^src\/content\/(posts|pages)\/[^/]+\.mdx?$/.test(i.path));
+    const mediaRe = /^public\/(images|posters|media)\/([^/]+\.(png|jpe?g|webp|gif|svg|avif|mp4|webm|mov))$/i;
     const media = tree.filter((i) => i.type === "blob" && mediaRe.test(i.path)).map((i) => {
       const [, bucket, name] = mediaRe.exec(i.path);
       return {
@@ -262,20 +262,19 @@ export class GitHubStore {
         previewUrl: `https://raw.githubusercontent.com/${REPO_OWNER}/${REPO_NAME}/${REPO_BRANCH}/${i.path}`,
       };
     });
-    const [docs, pRes, lRes, sRes] = await Promise.all([
+    const [docs, pRes, sRes] = await Promise.all([
       Promise.all(mdFiles.map(async (i) => {
         const f = await this.api(`/repos/${REPO_OWNER}/${REPO_NAME}/contents/${i.path}?ref=${REPO_BRANCH}`);
         return buildEntryFromRaw(i.path, base64ToUtf8(f.content || ""), f.sha);
       })),
       this.readJson("src/data/projects.json", seed.projects || []),
-      this.readJson("src/data/links.json", seed.links || []),
       this.readJson("src/data/site.json", seed.site || {}),
     ]);
     if (!docs.some((d) => d.path === "src/content/pages/about.md")) {
       const ab = (seed.docs || []).find((d) => d.path === "src/content/pages/about.md");
       if (ab) docs.push(buildEntryFromRaw(ab.path, serializeMarkdownDoc("pages", ab, ab.body), null));
     }
-    return { docs, media, projects: pRes.value, projectsSha: pRes.sha, links: lRes.value, linksSha: lRes.sha, siteConfig: sRes.value, siteSha: sRes.sha };
+    return { docs, media, projects: pRes.value, projectsSha: pRes.sha, links: [], linksSha: null, siteConfig: sRes.value, siteSha: sRes.sha };
   }
   async saveFile(path, rawContent, sha, message) {
     let targetSha = sha;

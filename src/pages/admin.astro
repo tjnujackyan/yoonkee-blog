@@ -3,17 +3,15 @@ import "../styles/global.css";
 import "../styles/admin.css";
 import unfurlSeed from "../data/unfurl-cache.json";
 import projectsSeed from "../data/projects.json";
-import linksSeed from "../data/links.json";
 import siteSeed from "../data/site.json";
-import { getAboutPage, getNotes, getNowPage, getPosts } from "../lib/content";
+import { getAboutPage, getPosts } from "../lib/content";
 import { site } from "../config";
 
 const aboutEntry = await getAboutPage();
-const nowEntry = await getNowPage();
 
 const localSeedBundle = {
   docs: [
-    ...(await getPosts()).slice(0, 10).map((p) => ({
+    ...(await getPosts()).slice(0, 12).map((p) => ({
       path: `src/content/posts/${p.id}.md`,
       title: p.data.title,
       description: p.data.description,
@@ -23,25 +21,11 @@ const localSeedBundle = {
       draft: p.data.draft,
       body: p.body || "",
     })),
-    ...(await getNotes()).slice(0, 8).map((n) => ({
-      path: `src/content/notes/${n.id}.md`,
-      title: n.data.title || "",
-      description: "",
-      date: n.data.date.toISOString().slice(0, 10),
-      category: "notes",
-      tags: [],
-      draft: n.data.draft,
-      body: n.body || "",
-    })),
     ...(aboutEntry
       ? [{ path: "src/content/pages/about.md", title: aboutEntry.data.title, description: aboutEntry.data.description, updated: aboutEntry.data.updated.toISOString().slice(0, 10), body: aboutEntry.body || "" }]
       : []),
-    ...(nowEntry
-      ? [{ path: "src/content/pages/now.md", title: nowEntry.data.title, description: nowEntry.data.description, updated: nowEntry.data.updated.toISOString().slice(0, 10), body: nowEntry.body || "" }]
-      : []),
   ],
   projects: projectsSeed,
-  links: linksSeed,
   site: siteSeed,
 };
 ---
@@ -84,31 +68,20 @@ const localSeedBundle = {
         </div>
 
         <div class="n-nav-section">
-          <div class="n-nav-heading">数据库与页面</div>
+          <div class="n-nav-heading">页面与数据</div>
           <button type="button" class="n-nav-item is-active" data-nav="posts">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline></svg>
             <span>文章</span>
             <span class="n-nav-count" data-cnt="posts">0</span>
-          </button>
-          <button type="button" class="n-nav-item" data-nav="notes">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>
-            <span>短想法</span>
-            <span class="n-nav-count" data-cnt="notes">0</span>
           </button>
           <button type="button" class="n-nav-item" data-nav="projects">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="7" height="7" rx="1"></rect><rect x="14" y="3" width="7" height="7" rx="1"></rect><rect x="14" y="14" width="7" height="7" rx="1"></rect><rect x="3" y="14" width="7" height="7" rx="1"></rect></svg>
             <span>项目展示</span>
             <span class="n-nav-count" data-cnt="projects">0</span>
           </button>
-          <button type="button" class="n-nav-item" data-nav="pages">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path></svg>
-            <span>关于与近况</span>
-            <span class="n-nav-count" data-cnt="pages">2</span>
-          </button>
-          <button type="button" class="n-nav-item" data-nav="links">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path></svg>
-            <span>友情链接</span>
-            <span class="n-nav-count" data-cnt="links">0</span>
+          <button type="button" class="n-nav-item" data-nav="about">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>
+            <span>关于页面</span>
           </button>
           <button type="button" class="n-nav-item" data-nav="media">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="18" height="18" rx="2"></rect><circle cx="8.5" cy="8.5" r="1.5"></circle><polyline points="21 15 16 10 5 21"></polyline></svg>
@@ -154,16 +127,14 @@ const localSeedBundle = {
       </main>
     </div>
 
-    <!-- 隐藏通用文件选择器 -->
     <input type="file" accept="image/*" multiple hidden data-pick-image />
     <input type="file" accept="video/mp4,video/webm,video/quicktime" hidden data-pick-video />
 
-    <!-- Notion 风格极简白底登录门户 -->
     <div class="n-auth" data-auth-gate hidden>
       <div class="n-auth-box">
         <span class="n-ws-icon" style="width:32px;height:32px;font-size:13px;border-radius:6px">{site.author.initials}</span>
         <h1>登录 {site.title} 的工作区</h1>
-        <p>连接 GitHub 仓库后，即可在 Notion 风格画布中管理文章、短想法、项目视频、友链与全站设置。</p>
+        <p>连接 GitHub 仓库后，即可管理博客文章、项目与演示视频、关于页及站点设置。</p>
         <button type="button" class="n-auth-btn is-solid" data-login-github>使用 GitHub 账号继续</button>
         <button type="button" class="n-auth-btn" data-login-local hidden>打开本地仓库文件夹</button>
         <button type="button" class="n-auth-btn" data-login-demo hidden>本地预览工作区界面</button>

@@ -3,20 +3,10 @@ import { categoryLabel } from "../config";
 import { readingMinutes } from "./format";
 
 export type PostEntry = CollectionEntry<"posts">;
-export type NoteEntry = CollectionEntry<"notes">;
 
 export async function getPosts() {
   const all = await getCollection("posts", (entry) => entry.data.draft !== true);
   return all.sort((a, b) => b.data.date.getTime() - a.data.date.getTime());
-}
-
-export async function getNotes() {
-  const all = await getCollection("notes", (entry) => entry.data.draft !== true);
-  return all.sort((a, b) => b.data.date.getTime() - a.data.date.getTime());
-}
-
-export async function getNowPage() {
-  return getEntry("pages", "now");
 }
 
 export async function getAboutPage() {
@@ -29,10 +19,6 @@ export function minutesFor(entry: { body?: string }) {
 
 export function postHref(id: string) {
   return `/posts/${id}`;
-}
-
-export function noteHref(id: string) {
-  return `/notes/${id}`;
 }
 
 export function categoryHref(id: string) {

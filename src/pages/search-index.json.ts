@@ -1,5 +1,5 @@
 import type { APIRoute } from "astro";
-import { getNotes, getPosts, noteHref, postHref } from "../lib/content";
+import { getPosts, postHref } from "../lib/content";
 import { loadProjects } from "../lib/projects";
 
 function plain(markdown: string) {
@@ -13,7 +13,6 @@ function plain(markdown: string) {
 
 export const GET: APIRoute = async () => {
   const posts = await getPosts();
-  const notes = await getNotes();
   const projects = await loadProjects();
   const items = [
     ...posts.map((post) => ({
@@ -21,12 +20,6 @@ export const GET: APIRoute = async () => {
       title: post.data.title,
       kind: "文章",
       text: `${post.data.description} ${plain(post.body ?? "")}`,
-    })),
-    ...notes.map((note) => ({
-      url: noteHref(note.id),
-      title: note.data.title ?? "短想法",
-      kind: "短想法",
-      text: plain(note.body ?? ""),
     })),
     ...projects.map((project) => ({
       url: `/projects#${project.slug}`,
