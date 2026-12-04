@@ -70,6 +70,11 @@ const umamiOn = Boolean(site.umami.scriptUrl && site.umami.websiteId);
     <link rel="alternate" type="application/rss+xml" title={`${site.title} RSS`} href={new URL("/rss.xml", site.url).href} />
     <link rel="alternate" type="application/feed+json" title={`${site.title} JSON Feed`} href={new URL("/feed.json", site.url).href} />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <script is:inline>
+      if (location.protocol === "http:" && location.hostname !== "127.0.0.1" && location.hostname !== "localhost") {
+        location.replace("https://" + location.host + location.pathname + location.search + location.hash);
+      }
+    </script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link

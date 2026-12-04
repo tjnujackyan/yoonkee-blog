@@ -87,6 +87,12 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
 
+    // 0. 线上域名强制 HTTP -> HTTPS 301 升级（保障 Web Crypto PKCE 与 Spotify EME 安全上下文）
+    if (url.protocol === "http:" && url.hostname !== "127.0.0.1" && url.hostname !== "localhost") {
+      url.protocol = "https:";
+      return Response.redirect(url.toString(), 301);
+    }
+
     // 1. 发起 GitHub OAuth 授权跳转
     if (url.pathname === "/api/auth" || url.pathname === "/auth") {
       if (!env.GITHUB_CLIENT_ID) {
