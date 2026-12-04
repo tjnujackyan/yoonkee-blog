@@ -764,9 +764,18 @@ function bootNotionAdmin() {
       } else {
         state.openDocId = null;
       }
+      if (window.innerWidth <= 860) {
+        appEl.classList.add("is-collapsed");
+        if (expandBtn) expandBtn.hidden = false;
+      }
       renderCanvas();
     }, { signal });
   });
+
+  if (window.innerWidth <= 860) {
+    appEl.classList.add("is-collapsed");
+    if (expandBtn) expandBtn.hidden = false;
+  }
 
   crumbRoot?.addEventListener("click", () => {
     state.openDocId = null;

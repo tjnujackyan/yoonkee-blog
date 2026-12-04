@@ -683,8 +683,20 @@ html.is-notion[data-theme="dark"] .n-prop-val select option {
 .n-auth-btn.is-solid:hover { opacity: 0.9; }
 
 @media (max-width: 860px) {
-  .n-app { grid-template-columns: 1fr; }
-  .n-sidebar { display: none; }
-  .n-page-wrap, .n-doc-wrap { padding: 24px 20px 80px; }
-  .n-editor-grid.is-split { grid-template-columns: 1fr; }
+  .n-app { grid-template-columns: minmax(0, 1fr); }
+  .n-app:not(.is-collapsed) .n-sidebar {
+    position: fixed;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: 240px;
+    z-index: 80;
+    box-shadow: 0 12px 40px rgba(0, 0, 0, 0.18);
+  }
+  .n-app.is-collapsed .n-sidebar { display: none; }
+  .n-page-wrap, .n-doc-wrap { padding: 24px 16px 80px; }
+  .n-table { display: block; overflow-x: auto; white-space: nowrap; }
+  .n-prop-row { grid-template-columns: 96px minmax(0, 1fr); }
+  .n-doc-title { font-size: 28px; }
+  .n-editor-grid.is-split { grid-template-columns: minmax(0, 1fr); }
 }
