@@ -1,26 +1,24 @@
 ---
+import { render } from "astro:content";
 import Base from "../layouts/Base.astro";
 import { site } from "../config";
+import { getAboutPage } from "../lib/content";
+
+const page = await getAboutPage();
+const rendered = page ? await render(page) : null;
 ---
 
-<Base title="关于" description={site.author.bio}>
+<Base title={page?.data.title || "关于"} description={page?.data.description || site.author.bio}>
   <main id="content" class="wrap" data-pagefind-body>
-    <h1 class="page-title" data-pagefind-meta="title">关于</h1>
+    <h1 class="page-title" data-pagefind-meta="title">{page?.data.title || "关于"}</h1>
     <span class="sr" data-pagefind-meta="kind">关于</span>
-    <section class="about-block">
-      <h2>我是谁</h2>
-      <p>
-        我是 {site.author.name}，一名程序员，正在从零学 AI。白天写平时就会写的代码，晚上把没想明白的部分记下来。
-        这页上的经历、邮箱和 GitHub 都是占位，换成你的就行。
-      </p>
-    </section>
-    <section class="about-block">
-      <h2>为什么写</h2>
-      <p>
-        框架的示例都能跑。换一个需求，我就不知道该改哪一层。写下来是为了下次还能找到当时为什么这样决定，而不是只剩下一个能跑的仓库。
-      </p>
-      <p>所以这里不追新闻。一篇文章只要把一个循环、一个坑或者一个小工具说清楚就够了。</p>
-    </section>
+    {
+      rendered && (
+        <article class="prose about-block">
+          <rendered.Content />
+        </article>
+      )
+    }
     <section class="about-block">
       <h2>联系</h2>
       <p>

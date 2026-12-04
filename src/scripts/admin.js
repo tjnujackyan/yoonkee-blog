@@ -15,17 +15,21 @@ const CATEGORY_MAP = {
   project: "项目记录",
 };
 
-const LANG_COLORS = {
-  TypeScript: "#3178c6",
-  JavaScript: "#f1e05a",
-  Python: "#3572A5",
-  Rust: "#dea584",
-  Go: "#00ADD8",
-  Astro: "#ff5a03",
-  HTML: "#e34c26",
-  CSS: "#563d7c",
-  Shell: "#89e051",
+const PROJ_CATEGORY_MAP = {
+  video: "视频演示",
+  agent: "AI-Agent",
+  web: "Web",
+  tool: "工具",
 };
+
+const POSTER_PALETTES = [
+  ["#f3b7c8", "#8a4d88", "#2a1848"],
+  ["#a8edea", "#5b86e5", "#1e2a5e"],
+  ["#fbd786", "#f7797d", "#4a1c40"],
+  ["#c2e59c", "#64b3f4", "#1b3b5f"],
+  ["#e0c3fc", "#8ec5fc", "#2b3a67"],
+  ["#ffecd2", "#fcb69f", "#5e3023"],
+];
 
 // ──── UTF-8 安全 Base64 编解码 ────
 function utf8ToBase64(str) {
@@ -39,7 +43,7 @@ function utf8ToBase64(str) {
 }
 
 function base64ToUtf8(b64) {
-  const clean = b64.replace(/\s+/g, "");
+  const clean = (b64 || "").replace(/\s+/g, "");
   const binary = atob(clean);
   const bytes = new Uint8Array(binary.length);
   for (let i = 0; i < binary.length; i += 1) {
@@ -71,14 +75,30 @@ function todayIso() {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
-function compactNum(n) {
-  if (n == null || !Number.isFinite(n)) return "";
-  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1).replace(/\.0$/, "")}M`;
-  if (n >= 1_000) return `${(n / 1_000).toFixed(1).replace(/\.0$/, "")}K`;
-  return String(n);
+function formatSeconds(sec) {
+  if (!Number.isFinite(sec) || sec <= 0) return "";
+  const total = Math.round(sec);
+  const mm = String(Math.floor(total / 60)).padStart(2, "0");
+  const ss = String(total % 60).padStart(2, "0");
+  return `${mm}:${ss}`;
 }
 
-function slugifyInput(raw, fallbackPrefix = "post") {
+function measureVideoDuration(blobUrl) {
+  return new Promise((resolve) => {
+    const v = document.createElement("video");
+    v.preload = "metadata";
+    const done = (val) => {
+      v.removeAttribute("src");
+      resolve(val);
+    };
+    v.onloadedmetadata = () => done(formatSeconds(v.duration));
+    v.onerror = () => done("");
+    setTimeout(() => done(""), 4000);
+    v.src = blobUrl;
+  });
+}
+
+function slugifyInput(raw, fallbackPrefix = "item") {
   const clean = String(raw || "")
     .trim()
     .toLowerCase()
@@ -88,6 +108,21 @@ function slugifyInput(raw, fallbackPrefix = "post") {
   const now = new Date();
   const stamp = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, "0")}${String(now.getDate()).padStart(2, "0")}-${String(now.getHours()).padStart(2, "0")}${String(now.getMinutes()).padStart(2, "0")}`;
   return `${fallbackPrefix}-${stamp}`;
+}
+
+function getByPath(obj, dotPath) {
+  return dotPath.split(".").reduce((acc, k) => (acc == null ? "" : acc[k]), obj) ?? "";
+}
+
+function setByPath(obj, dotPath, value) {
+  const parts = dotPath.split(".");
+  const last = parts.pop();
+  let cur = obj;
+  for (const p of parts) {
+    if (typeof cur[p] !== "object" || cur[p] === null) cur[p] = {};
+    cur = cur[p];
+  }
+  cur[last] = value;
 }
 
 // ──── Frontmatter 解析与序列化 ────
@@ -162,8 +197,8 @@ function serializeMarkdownDoc(kind, meta, body) {
     }
     if (meta.draft) lines.push("draft: true");
   } else {
-    lines.push(`title: ${yamlStr(meta.title || "现在")}`);
-    lines.push(`description: ${yamlStr(meta.description || "最近在忙什么。")}`);
+    lines.push(`title: ${yamlStr(meta.title || "页面")}`);
+    lines.push(`description: ${yamlStr(meta.description || "")}`);
     lines.push(`updated: ${meta.updated || todayIso()}`);
   }
   lines.push("---", "");
@@ -171,7 +206,6 @@ function serializeMarkdownDoc(kind, meta, body) {
   return `${lines.join("\n")}${cleanBody.endsWith("\n") ? cleanBody : `${cleanBody}\n`}`;
 }
 
-// ──── 尝试平滑读取已有的 GitHub 登录 Token（兼容 Sveltia CMS 缓存） ────
 async function recoverExistingToken() {
   const own = localStorage.getItem(TOKEN_KEY);
   if (own) return own;
@@ -189,7 +223,6 @@ async function recoverExistingToken() {
       /* ignore */
     }
   }
-  // 探测 Sveltia CMS IndexedDB 存储
   if ("indexedDB" in window) {
     try {
       const token = await new Promise((resolve) => {
@@ -231,7 +264,7 @@ async function recoverExistingToken() {
   return null;
 }
 
-// ──── GitHub REST API 存储适配器 ────
+// ──── GitHub REST + Git Data API 存储适配器 ────
 class GitHubStore {
   constructor(token) {
     this.mode = "github";
@@ -271,50 +304,101 @@ class GitHubStore {
     };
   }
 
-  async listAll() {
+  async readJsonWithSha(repoPath, fallbackValue) {
+    try {
+      const data = await this.api(`/repos/${REPO_OWNER}/${REPO_NAME}/contents/${repoPath}?ref=${REPO_BRANCH}&_=${Date.now()}`);
+      return {
+        value: JSON.parse(base64ToUtf8(data.content || "")),
+        sha: data.sha,
+      };
+    } catch {
+      return { value: fallbackValue, sha: null };
+    }
+  }
+
+  async listAll(seedFallback) {
     const treeData = await this.api(
       `/repos/${REPO_OWNER}/${REPO_NAME}/git/trees/${REPO_BRANCH}?recursive=1&_=${Date.now()}`,
     );
     const tree = treeData.tree || [];
+
     const mdEntries = tree.filter(
       (item) =>
         item.type === "blob" &&
         (/^src\/content\/posts\/[^/]+\.mdx?$/.test(item.path) ||
           /^src\/content\/notes\/[^/]+\.md$/.test(item.path) ||
-          item.path === "src/content/pages/now.md"),
+          /^src\/content\/pages\/[^/]+\.md$/.test(item.path)),
     );
+
+    const mediaRegex = /^public\/(images|posters|media|avatars)\/([^/]+\.(png|jpe?g|webp|gif|svg|avif|mp4|webm|mov))$/i;
     const mediaEntries = tree
-      .filter((item) => item.type === "blob" && /^public\/images\/[^/]+\.(png|jpe?g|webp|gif|svg|avif)$/i.test(item.path))
+      .filter((item) => item.type === "blob" && mediaRegex.test(item.path))
       .map((item) => {
-        const name = item.path.split("/").pop();
+        const m = mediaRegex.exec(item.path);
+        const bucket = m[1];
+        const name = m[2];
+        const isVideo = /\.(mp4|webm|mov)$/i.test(name);
         return {
           name,
+          bucket,
+          isVideo,
           path: item.path,
           sha: item.sha,
-          publicUrl: `/images/${name}`,
+          publicUrl: `/${bucket}/${name}`,
           previewUrl: `https://raw.githubusercontent.com/${REPO_OWNER}/${REPO_NAME}/${REPO_BRANCH}/${item.path}`,
         };
       });
 
-    // 并发获取每篇 Markdown 文件正文
-    const docs = await Promise.all(
-      mdEntries.map(async (item) => {
-        const fileData = await this.api(`/repos/${REPO_OWNER}/${REPO_NAME}/contents/${item.path}?ref=${REPO_BRANCH}`);
-        const raw = base64ToUtf8(fileData.content || "");
-        return buildEntryFromRaw(item.path, raw, fileData.sha);
-      }),
-    );
+    const [docs, projRes, linksRes, siteRes] = await Promise.all([
+      Promise.all(
+        mdEntries.map(async (item) => {
+          const fileData = await this.api(`/repos/${REPO_OWNER}/${REPO_NAME}/contents/${item.path}?ref=${REPO_BRANCH}`);
+          const raw = base64ToUtf8(fileData.content || "");
+          return buildEntryFromRaw(item.path, raw, fileData.sha);
+        }),
+      ),
+      this.readJsonWithSha("src/data/projects.json", seedFallback.projects || []),
+      this.readJsonWithSha("src/data/links.json", seedFallback.links || []),
+      this.readJsonWithSha("src/data/site.json", seedFallback.site || {}),
+    ]);
 
-    return { docs, media: mediaEntries };
+    // 若远端尚未提交 about.md，用本地种子预填以便用户可直接编辑保存创建
+    if (!docs.some((d) => d.path === "src/content/pages/about.md")) {
+      const aboutSeed = (seedFallback.docs || []).find((d) => d.path === "src/content/pages/about.md");
+      if (aboutSeed) {
+        const raw = serializeMarkdownDoc("pages", aboutSeed, aboutSeed.body);
+        docs.push(buildEntryFromRaw("src/content/pages/about.md", raw, null));
+      }
+    }
+
+    return {
+      docs,
+      media: mediaEntries,
+      projects: projRes.value,
+      projectsSha: projRes.sha,
+      links: linksRes.value,
+      linksSha: linksRes.sha,
+      siteConfig: siteRes.value,
+      siteSha: siteRes.sha,
+    };
   }
 
   async saveFile(path, rawContent, sha, commitMessage) {
+    let targetSha = sha;
+    if (!targetSha) {
+      try {
+        const hit = await this.api(`/repos/${REPO_OWNER}/${REPO_NAME}/contents/${path}?ref=${REPO_BRANCH}`);
+        targetSha = hit?.sha;
+      } catch {
+        /* 新文件无需 sha */
+      }
+    }
     const body = {
       message: commitMessage,
       content: utf8ToBase64(rawContent),
       branch: REPO_BRANCH,
+      ...(targetSha ? { sha: targetSha } : {}),
     };
-    if (sha) body.sha = sha;
     const res = await this.api(`/repos/${REPO_OWNER}/${REPO_NAME}/contents/${path}`, {
       method: "PUT",
       body: JSON.stringify(body),
@@ -333,31 +417,68 @@ class GitHubStore {
     });
   }
 
-  async uploadImage(file, safeName) {
-    const path = `public/images/${safeName}`;
-    let existingSha;
-    try {
-      const hit = await this.api(`/repos/${REPO_OWNER}/${REPO_NAME}/contents/${path}?ref=${REPO_BRANCH}`);
-      existingSha = hit?.sha;
-    } catch {
-      /* 新图片无需 sha */
-    }
+  // 支持图片及最高 100MB 演示视频上传（超过 15MB 自动走 Git Blobs API）
+  async uploadAsset(file, bucket, safeName) {
+    const path = `public/${bucket}/${safeName}`;
     const b64 = await fileToBase64(file);
-    const res = await this.api(`/repos/${REPO_OWNER}/${REPO_NAME}/contents/${path}`, {
-      method: "PUT",
-      body: JSON.stringify({
-        message: `media: 上传图片 ${safeName}`,
-        content: b64,
-        branch: REPO_BRANCH,
-        ...(existingSha ? { sha: existingSha } : {}),
-      }),
-    });
+    let newSha = null;
+
+    if (file.size > 15 * 1024 * 1024) {
+      const blobRes = await this.api(`/repos/${REPO_OWNER}/${REPO_NAME}/git/blobs`, {
+        method: "POST",
+        body: JSON.stringify({ content: b64, encoding: "base64" }),
+      });
+      const refRes = await this.api(`/repos/${REPO_OWNER}/${REPO_NAME}/git/ref/heads/${REPO_BRANCH}`);
+      const latestCommitSha = refRes.object.sha;
+      const commitData = await this.api(`/repos/${REPO_OWNER}/${REPO_NAME}/git/commits/${latestCommitSha}`);
+      const treeRes = await this.api(`/repos/${REPO_OWNER}/${REPO_NAME}/git/trees`, {
+        method: "POST",
+        body: JSON.stringify({
+          base_tree: commitData.tree.sha,
+          tree: [{ path, mode: "100644", type: "blob", sha: blobRes.sha }],
+        }),
+      });
+      const newCommit = await this.api(`/repos/${REPO_OWNER}/${REPO_NAME}/git/commits`, {
+        method: "POST",
+        body: JSON.stringify({
+          message: `media(${bucket}): 上传 ${safeName}`,
+          tree: treeRes.sha,
+          parents: [latestCommitSha],
+        }),
+      });
+      await this.api(`/repos/${REPO_OWNER}/${REPO_NAME}/git/refs/heads/${REPO_BRANCH}`, {
+        method: "PATCH",
+        body: JSON.stringify({ sha: newCommit.sha }),
+      });
+      newSha = blobRes.sha;
+    } else {
+      let existingSha;
+      try {
+        const hit = await this.api(`/repos/${REPO_OWNER}/${REPO_NAME}/contents/${path}?ref=${REPO_BRANCH}`);
+        existingSha = hit?.sha;
+      } catch {
+        /* ignore */
+      }
+      const res = await this.api(`/repos/${REPO_OWNER}/${REPO_NAME}/contents/${path}`, {
+        method: "PUT",
+        body: JSON.stringify({
+          message: `media(${bucket}): 上传 ${safeName}`,
+          content: b64,
+          branch: REPO_BRANCH,
+          ...(existingSha ? { sha: existingSha } : {}),
+        }),
+      });
+      newSha = res.content?.sha;
+    }
+
     const blobUrl = URL.createObjectURL(file);
     return {
       name: safeName,
+      bucket,
+      isVideo: /\.(mp4|webm|mov)$/i.test(safeName),
       path,
-      sha: res.content?.sha,
-      publicUrl: `/images/${safeName}`,
+      sha: newSha,
+      publicUrl: `/${bucket}/${safeName}`,
       previewUrl: blobUrl,
     };
   }
@@ -387,7 +508,18 @@ class LocalFolderStore {
     return cur;
   }
 
-  async listAll() {
+  async readJsonLocal(parts, fileName, fallback) {
+    try {
+      const dir = await this.getDir(parts, false);
+      const fh = await dir.getFileHandle(fileName);
+      const f = await fh.getFile();
+      return JSON.parse(await f.text());
+    } catch {
+      return fallback;
+    }
+  }
+
+  async listAll(seedFallback) {
     const docs = [];
     const readFolder = async (dirParts, regex) => {
       try {
@@ -400,34 +532,51 @@ class LocalFolderStore {
           }
         }
       } catch {
-        /* 文件夹不存在时跳过 */
+        /* ignore */
       }
     };
 
     await readFolder(["src", "content", "posts"], /\.mdx?$/i);
     await readFolder(["src", "content", "notes"], /\.md$/i);
-    await readFolder(["src", "content", "pages"], /^now\.md$/i);
+    await readFolder(["src", "content", "pages"], /\.md$/i);
 
     const media = [];
-    try {
-      const imgDir = await this.getDir(["public", "images"], false);
-      for await (const [name, handle] of imgDir.entries()) {
-        if (handle.kind === "file" && /\.(png|jpe?g|webp|gif|svg|avif)$/i.test(name)) {
-          const file = await handle.getFile();
-          media.push({
-            name,
-            path: `public/images/${name}`,
-            sha: "local",
-            publicUrl: `/images/${name}`,
-            previewUrl: URL.createObjectURL(file),
-          });
+    for (const bucket of ["images", "posters", "media", "avatars"]) {
+      try {
+        const dir = await this.getDir(["public", bucket], false);
+        for await (const [name, handle] of dir.entries()) {
+          if (handle.kind === "file" && /\.(png|jpe?g|webp|gif|svg|avif|mp4|webm|mov)$/i.test(name)) {
+            const file = await handle.getFile();
+            media.push({
+              name,
+              bucket,
+              isVideo: /\.(mp4|webm|mov)$/i.test(name),
+              path: `public/${bucket}/${name}`,
+              sha: "local",
+              publicUrl: `/${bucket}/${name}`,
+              previewUrl: URL.createObjectURL(file),
+            });
+          }
         }
+      } catch {
+        /* ignore */
       }
-    } catch {
-      /* public/images 尚未创建 */
     }
 
-    return { docs, media };
+    const projects = await this.readJsonLocal(["src", "data"], "projects.json", seedFallback.projects || []);
+    const links = await this.readJsonLocal(["src", "data"], "links.json", seedFallback.links || []);
+    const siteConfig = await this.readJsonLocal(["src", "data"], "site.json", seedFallback.site || {});
+
+    return {
+      docs,
+      media,
+      projects,
+      projectsSha: "local",
+      links,
+      linksSha: "local",
+      siteConfig,
+      siteSha: "local",
+    };
   }
 
   async saveFile(path, rawContent) {
@@ -448,8 +597,8 @@ class LocalFolderStore {
     await dir.removeEntry(fileName);
   }
 
-  async uploadImage(file, safeName) {
-    const dir = await this.getDir(["public", "images"], true);
+  async uploadAsset(file, bucket, safeName) {
+    const dir = await this.getDir(["public", bucket], true);
     const fileHandle = await dir.getFileHandle(safeName, { create: true });
     const writable = await fileHandle.createWritable();
     await writable.write(await file.arrayBuffer());
@@ -457,9 +606,11 @@ class LocalFolderStore {
     const blobUrl = URL.createObjectURL(file);
     return {
       name: safeName,
-      path: `public/images/${safeName}`,
+      bucket,
+      isVideo: /\.(mp4|webm|mov)$/i.test(safeName),
+      path: `public/${bucket}/${safeName}`,
       sha: "local",
-      publicUrl: `/images/${safeName}`,
+      publicUrl: `/${bucket}/${safeName}`,
       previewUrl: blobUrl,
     };
   }
@@ -480,13 +631,13 @@ function buildEntryFromRaw(path, raw, sha) {
     ext,
     kind,
     sha,
-    isNew: false,
+    isNew: !sha,
     dirty: false,
     meta: {
       title: meta.title || "",
       description: meta.description || "",
       date: meta.date || meta.updated || todayIso(),
-      updated: meta.updated || "",
+      updated: meta.updated || todayIso(),
       category: meta.category || "notes",
       tags: Array.isArray(meta.tags) ? meta.tags : [],
       draft: Boolean(meta.draft),
@@ -496,43 +647,36 @@ function buildEntryFromRaw(path, raw, sha) {
   };
 }
 
-// ──── 与博客正文同构的实时 Markdown + 单行链接卡片渲染器 ────
-function renderInline(text, resolveImgUrl) {
+// ──── Markdown + 单行链接卡片实时渲染器 ────
+function renderInline(text, resolveAssetUrl) {
   let s = esc(text);
-  // 行内代码
   const codeSlots = [];
   s = s.replace(/`([^`]+)`/g, (_, code) => {
     const idx = codeSlots.push(`<code>${code}</code>`) - 1;
     return `\u0000CODE${idx}\u0000`;
   });
-  // 图片
   s = s.replace(/!\[([^\]]*)\]\(([^)\s]+)(?:\s+&quot;([^&]*)&quot;)?\)/g, (_, alt, src, title) => {
-    const realSrc = resolveImgUrl(src);
+    const realSrc = resolveAssetUrl(src);
     if (title) {
       return `<figure><img src="${realSrc}" alt="${alt}" loading="lazy" /><figcaption>${title}</figcaption></figure>`;
     }
     return `<img src="${realSrc}" alt="${alt}" loading="lazy" />`;
   });
-  // 链接
   s = s.replace(/\[([^\]]+)\]\(([^)]+)\)/g, (_, label, href) => {
     const external = /^https?:\/\//i.test(href);
     return `<a href="${href}"${external ? ' target="_blank" rel="noopener noreferrer"' : ""}>${label}</a>`;
   });
-  // 粗体与斜体
   s = s.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
   s = s.replace(/\*([^*]+)\*/g, "<em>$1</em>");
   s = s.replace(/~~([^~]+)~~/g, "<del>$1</del>");
-  // 还原行内代码
   s = s.replace(/\u0000CODE(\d+)\u0000/g, (_, idx) => codeSlots[Number(idx)] || "");
   return s;
 }
 
 function detectStandaloneUrl(trimmedLine) {
-  // 纯 URL 或站内路径
   if (/^(https?:\/\/\S+|\/(?:posts|notes)\/[a-z0-9-]+)\/?$/i.test(trimmedLine)) {
     return trimmedLine;
   }
-  // [https://...](https://...) 形式
   const mdLink = /^\[([^\]]+)\]\(([^)\s]+)\)$/.exec(trimmedLine);
   if (mdLink) {
     const label = mdLink[1].trim();
@@ -558,13 +702,9 @@ function renderUnfurlPreviewCard(url, internalResolver, cacheMap) {
       </a>
     </div>`;
   }
-
   const cached = cacheMap.get(url);
-  if (cached) {
-    return renderCardHtml(cached);
-  }
+  if (cached) return renderCardHtml(cached);
 
-  // 尚未缓存的外链输出 .unfurl-pending，交由 setupUnfurl 实时抓取展开
   let host = url;
   try {
     host = new URL(url).hostname.replace(/^www\./, "");
@@ -579,7 +719,7 @@ function renderUnfurlPreviewCard(url, internalResolver, cacheMap) {
   </div>`;
 }
 
-function renderMarkdownToHtml(markdown, { resolveImgUrl, resolveInternal, unfurlCache }) {
+function renderMarkdownToHtml(markdown, { resolveAssetUrl, resolveInternal, unfurlCache }) {
   const lines = String(markdown || "").replace(/\r\n/g, "\n").split("\n");
   const out = [];
   let i = 0;
@@ -587,13 +727,11 @@ function renderMarkdownToHtml(markdown, { resolveImgUrl, resolveInternal, unfurl
   while (i < lines.length) {
     const line = lines[i];
     const trimmed = line.trim();
-
     if (!trimmed) {
       i += 1;
       continue;
     }
 
-    // 围栏代码块
     const fence = /^```([A-Za-z0-9_-]*)/.exec(trimmed);
     if (fence) {
       const lang = fence[1] || "text";
@@ -610,41 +748,37 @@ function renderMarkdownToHtml(markdown, { resolveImgUrl, resolveInternal, unfurl
       continue;
     }
 
-    // 标题
     const heading = /^(#{1,4})\s+(.+)$/.exec(trimmed);
     if (heading) {
       const level = heading[1].length;
-      out.push(`<h${level}>${renderInline(heading[2], resolveImgUrl)}</h${level}>`);
+      out.push(`<h${level}>${renderInline(heading[2], resolveAssetUrl)}</h${level}>`);
       i += 1;
       continue;
     }
 
-    // 水平线
     if (/^(-{3,}|\*{3,}|_{3,})$/.test(trimmed)) {
       out.push("<hr />");
       i += 1;
       continue;
     }
 
-    // 引用块
     if (trimmed.startsWith(">")) {
       const quoteLines = [];
       while (i < lines.length && lines[i].trim().startsWith(">")) {
         quoteLines.push(lines[i].trim().replace(/^>\s?/, ""));
         i += 1;
       }
-      out.push(`<blockquote><p>${quoteLines.map((l) => renderInline(l, resolveImgUrl)).join("<br />")}</p></blockquote>`);
+      out.push(`<blockquote><p>${quoteLines.map((l) => renderInline(l, resolveAssetUrl)).join("<br />")}</p></blockquote>`);
       continue;
     }
 
-    // 表格
     if (trimmed.includes("|") && i + 1 < lines.length && /^\s*\|?[\s:-]+\|[\s|:-]*$/.test(lines[i + 1])) {
       const parseRow = (r) =>
         r
           .trim()
           .replace(/^\||\|$/g, "")
           .split("|")
-          .map((c) => renderInline(c.trim(), resolveImgUrl));
+          .map((c) => renderInline(c.trim(), resolveAssetUrl));
       const headers = parseRow(lines[i]);
       i += 2;
       const bodyRows = [];
@@ -660,20 +794,18 @@ function renderMarkdownToHtml(markdown, { resolveImgUrl, resolveInternal, unfurl
       continue;
     }
 
-    // 列表
     if (/^([-*+]|\d+\.)\s+/.test(trimmed)) {
       const ordered = /^\d+\.\s+/.test(trimmed);
       const tag = ordered ? "ol" : "ul";
       const items = [];
       while (i < lines.length && /^([-*+]|\d+\.)\s+/.test(lines[i].trim())) {
-        items.push(`<li>${renderInline(lines[i].trim().replace(/^([-*+]|\d+\.)\s+/, ""), resolveImgUrl)}</li>`);
+        items.push(`<li>${renderInline(lines[i].trim().replace(/^([-*+]|\d+\.)\s+/, ""), resolveAssetUrl)}</li>`);
         i += 1;
       }
       out.push(`<${tag}>${items.join("")}</${tag}>`);
       continue;
     }
 
-    // 普通段落或单行独立链接卡片
     const paraLines = [];
     while (
       i < lines.length &&
@@ -692,13 +824,13 @@ function renderMarkdownToHtml(markdown, { resolveImgUrl, resolveInternal, unfurl
       }
     }
 
-    out.push(`<p>${paraLines.map((l) => renderInline(l, resolveImgUrl)).join("<br />")}</p>`);
+    out.push(`<p>${paraLines.map((l) => renderInline(l, resolveAssetUrl)).join("<br />")}</p>`);
   }
 
   return out.join("\n");
 }
 
-// ──── 主工作台控制器 ────
+// ──── 全站管理台主控制器 ────
 function bootStudio() {
   const controller = new AbortController();
   const { signal } = controller;
@@ -706,33 +838,47 @@ function bootStudio() {
   mountCelestial(signal);
   mountGlass(document);
 
-  // 预载构建期的外链卡片缓存
   const unfurlCache = new Map();
-  const seedEl = document.getElementById("studio-unfurl-seed");
-  if (seedEl?.textContent) {
-    try {
-      const parsed = JSON.parse(seedEl.textContent);
-      Object.entries(parsed).forEach(([k, v]) => unfurlCache.set(k, v));
-    } catch {
-      /* ignore */
-    }
+  try {
+    const seed = JSON.parse(document.getElementById("studio-unfurl-seed")?.textContent || "{}");
+    Object.entries(seed).forEach(([k, v]) => unfurlCache.set(k, v));
+  } catch {
+    /* ignore */
+  }
+
+  let seedBundle = { docs: [], projects: [], links: [], site: {} };
+  try {
+    seedBundle = JSON.parse(document.getElementById("studio-local-seed")?.textContent || "{}");
+  } catch {
+    /* ignore */
   }
 
   const localBlobMap = new Map();
 
   const state = {
     store: null,
-    section: "posts", // "posts" | "notes" | "pages" | "media"
-    catFilter: "all", // "all" | "notes" | "agent" | "tools" | "project" | "draft"
+    section: "posts", // "posts" | "notes" | "projects" | "pages" | "links" | "media" | "settings"
+    catFilter: "all",
+    mediaFilter: "all",
     search: "",
     docs: [],
     media: [],
+    projects: [],
+    projectsSha: null,
+    projectsDirty: false,
+    activeProjIdx: 0,
+    links: [],
+    linksSha: null,
+    linksDirty: false,
+    activeLinkIdx: 0,
+    siteConfig: {},
+    siteSha: null,
+    siteDirty: false,
     activeId: null,
-    viewMode: "split", // "split" | "edit" | "preview"
+    viewMode: "split",
     saving: false,
   };
 
-  // DOM 引用
   const $ = (sel) => document.querySelector(sel);
   const shell = $("[data-studio-shell]");
   const authGate = $("[data-auth-gate]");
@@ -741,10 +887,16 @@ function bootStudio() {
   const listTitle = $("[data-list-title]");
   const listSearch = $("[data-list-search]");
   const itemsBox = $("[data-studio-items]");
-  const newBtn = $("[data-new-doc]");
+  const newBtn = $("[data-new-item]");
+
+  // 右侧五大面板容器
   const editorWrap = $("[data-editor-wrap]");
+  const projectsView = $("[data-projects-view]");
+  const linksView = $("[data-links-view]");
   const mediaView = $("[data-media-view]");
-  const mediaGrid = $("[data-media-grid]");
+  const settingsView = $("[data-settings-view]");
+
+  // Markdown 编辑器控件
   const slugPrefix = $("[data-slug-prefix]");
   const slugInput = $("[data-slug-input]");
   const deleteBtn = $("[data-delete-doc]");
@@ -766,7 +918,29 @@ function bootStudio() {
   const previewInner = $("[data-preview-inner]");
   const previewKicker = $("[data-preview-kicker]");
   const wordStats = $("[data-word-stats]");
-  const filePicker = $("[data-image-picker]");
+  const imagePicker = $("[data-image-picker]");
+
+  // 项目面板控件
+  const projAnchor = $("[data-proj-anchor]");
+  const projSync = $("[data-proj-sync]");
+  const saveProjectsBtn = $("[data-save-projects]");
+  const deleteProjBtn = $("[data-delete-proj]");
+  const projPreviewBox = $("[data-proj-preview-box]");
+  const posterPicker = $("[data-poster-picker]");
+  const videoPicker = $("[data-video-picker]");
+
+  // 友链面板控件
+  const linksSync = $("[data-links-sync]");
+  const saveLinksBtn = $("[data-save-links]");
+  const deleteLinkBtn = $("[data-delete-link]");
+  const linkPreviewBox = $("[data-link-preview-box]");
+  const avatarPicker = $("[data-avatar-picker]");
+
+  // 媒体与设置控件
+  const mediaGrid = $("[data-media-grid]");
+  const siteSync = $("[data-site-sync]");
+  const saveSiteBtn = $("[data-save-site]");
+  const videoDialog = document.getElementById("studio-video-dialog");
 
   let toastTimer = 0;
   function showToast(text, tone = "ok", ms = 3200) {
@@ -780,7 +954,7 @@ function bootStudio() {
     }
   }
 
-  // 分段透镜控件（分栏 / 编辑 / 预览）
+  // 分段透镜控件
   const modeSeg = $("[data-mode-seg]");
   const modePill = modeSeg?.querySelector("[data-seg-pill]");
   const modeBtns = modeSeg ? [...modeSeg.querySelectorAll("button[data-view-mode]")] : [];
@@ -812,12 +986,10 @@ function bootStudio() {
   }
   modeBtns.forEach((btn) => btn.addEventListener("click", () => setViewMode(btn.dataset.viewMode || "split"), { signal }));
 
-  // 按钮阻尼按压手感
   document
-    .querySelectorAll(".studio-new-btn, .studio-save-btn, .studio-icon-btn, .studio-mini-btn, .studio-auth-primary, .studio-auth-secondary")
+    .querySelectorAll(".studio-new-btn, .studio-save-btn, .studio-icon-btn, .studio-mini-btn, .studio-action-chip, .studio-auth-primary, .studio-auth-secondary")
     .forEach((el) => bindPress(el, signal));
 
-  // 日/夜天色一键切换
   $("[data-toggle-theme]")?.addEventListener(
     "click",
     () => {
@@ -827,25 +999,27 @@ function bootStudio() {
     { signal },
   );
 
-  // 专注全屏折叠侧栏
-  $("[data-toggle-focus]")?.addEventListener(
-    "click",
-    () => {
-      shell?.classList.toggle("is-focus");
-      window.setTimeout(() => modeLens?.refresh(), 360);
-    },
-    { signal },
-  );
+  document.querySelectorAll("[data-toggle-focus]").forEach((btn) => {
+    btn.addEventListener(
+      "click",
+      () => {
+        shell?.classList.toggle("is-focus");
+        window.setTimeout(() => modeLens?.refresh(), 360);
+      },
+      { signal },
+    );
+  });
 
-  function activeDoc() {
-    return state.docs.find((d) => d.id === state.activeId) || null;
-  }
-
-  function resolveImgUrl(src) {
+  function resolveAssetUrl(src) {
+    if (!src) return "";
     if (localBlobMap.has(src)) return localBlobMap.get(src);
     const hit = state.media.find((m) => m.publicUrl === src);
     if (hit?.previewUrl) return hit.previewUrl;
     return src;
+  }
+
+  function activeDoc() {
+    return state.docs.find((d) => d.id === state.activeId) || null;
   }
 
   function resolveInternalCard(rawUrl) {
@@ -874,7 +1048,15 @@ function bootStudio() {
     };
   }
 
-  // 渲染左侧计数与激活态
+  function showActiveRightPane() {
+    const sec = state.section;
+    editorWrap.hidden = !["posts", "notes", "pages"].includes(sec);
+    projectsView.hidden = sec !== "projects";
+    linksView.hidden = sec !== "links";
+    mediaView.hidden = sec !== "media";
+    settingsView.hidden = sec !== "settings";
+  }
+
   function renderRailCounts() {
     const posts = state.docs.filter((d) => d.kind === "posts");
     const notes = state.docs.filter((d) => d.kind === "notes");
@@ -891,7 +1073,9 @@ function bootStudio() {
     setCount("cat-project", posts.filter((d) => d.meta.category === "project").length);
     setCount("cat-draft", state.docs.filter((d) => d.meta.draft).length);
     setCount("notes", notes.length);
+    setCount("projects", state.projects.length);
     setCount("pages", pages.length);
+    setCount("links", state.links.length);
     setCount("media", state.media.length);
 
     document.querySelectorAll("[data-nav-target]").forEach((btn) => {
@@ -906,55 +1090,127 @@ function bootStudio() {
     const q = state.search.trim().toLowerCase();
     let list = [];
     if (state.section === "posts") {
-      if (state.catFilter === "draft") {
-        list = state.docs.filter((d) => d.meta.draft);
-      } else {
-        list = state.docs.filter(
-          (d) => d.kind === "posts" && (state.catFilter === "all" || d.meta.category === state.catFilter),
-        );
-      }
+      if (state.catFilter === "draft") list = state.docs.filter((d) => d.meta.draft);
+      else list = state.docs.filter((d) => d.kind === "posts" && (state.catFilter === "all" || d.meta.category === state.catFilter));
     } else if (state.section === "notes") {
       list = state.docs.filter((d) => d.kind === "notes");
     } else if (state.section === "pages") {
       list = state.docs.filter((d) => d.kind === "pages");
     }
-
     if (q) {
       list = list.filter((d) =>
-        `${d.slug} ${d.meta.title} ${d.meta.description} ${(d.meta.tags || []).join(" ")} ${d.body}`
-          .toLowerCase()
-          .includes(q),
+        `${d.slug} ${d.meta.title} ${d.meta.description} ${(d.meta.tags || []).join(" ")} ${d.body}`.toLowerCase().includes(q),
       );
     }
-
     return list.sort((a, b) => String(b.meta.date || "").localeCompare(String(a.meta.date || "")));
   }
 
+  // ──── 渲染中间列表栏（随当前模块自适应） ────
   function renderList() {
     renderRailCounts();
+    showActiveRightPane();
+
     const titles = {
       posts: state.catFilter === "all" ? "全部文章" : state.catFilter === "draft" ? "草稿箱" : CATEGORY_MAP[state.catFilter] || "文章",
       notes: "短想法",
-      pages: "独立页面",
-      media: "媒体图库",
+      projects: "项目展示",
+      pages: "关于与近况页",
+      links: "友情链接",
+      media: "媒体与视频库",
+      settings: "站点全局设置",
     };
-    if (listTitle) listTitle.textContent = titles[state.section] || "内容";
+    if (listTitle) listTitle.textContent = titles[state.section] || "列表";
+
     if (newBtn) {
-      newBtn.hidden = state.section === "pages" || state.section === "media";
-      newBtn.textContent = state.section === "notes" ? "+ 写想法" : "+ 写文章";
+      const canCreate = ["posts", "notes", "projects", "links"].includes(state.section);
+      newBtn.hidden = !canCreate;
+      const btnTextMap = {
+        posts: "+ 写文章",
+        notes: "+ 写想法",
+        projects: "+ 新项目",
+        links: "+ 加友链",
+      };
+      newBtn.textContent = btnTextMap[state.section] || "+ 新建";
     }
 
     if (state.section === "media") {
-      editorWrap.hidden = true;
-      mediaView.hidden = false;
-      itemsBox.innerHTML = `<div class="studio-empty-list">右侧展示 public/images 中的全部图片，支持一键上传或复制链接。</div>`;
+      itemsBox.innerHTML = `<div class="studio-empty-list">在右侧按分类查看、上传文章配图、项目海报与 MP4 演示视频。</div>`;
       renderMediaGrid();
       return;
     }
 
-    editorWrap.hidden = false;
-    mediaView.hidden = true;
+    if (state.section === "settings") {
+      itemsBox.innerHTML = `
+        <div class="studio-item is-active">
+          <div class="studio-item-top"><span>src/data/site.json</span>${state.siteDirty ? '<i class="studio-dirty-dot"></i>' : ""}</div>
+          <strong>站点品牌与作者资料</strong>
+          <p>修改博客标题、首页大标语、邮箱、GitHub 及评论统计参数。</p>
+        </div>`;
+      renderSiteSettingsForm();
+      return;
+    }
 
+    if (state.section === "projects") {
+      const q = state.search.trim().toLowerCase();
+      const rows = state.projects
+        .map((p, idx) => ({ p, idx }))
+        .filter(({ p }) => !q || `${p.name} ${p.title} ${p.summary} ${p.description} ${(p.tags || []).join(" ")}`.toLowerCase().includes(q));
+
+      if (!rows.length) {
+        itemsBox.innerHTML = `<div class="studio-empty-list">暂无项目，点击右上角「+ 新项目」添加</div>`;
+        return;
+      }
+      itemsBox.innerHTML = rows
+        .map(
+          ({ p, idx }) => `<div class="studio-item${idx === state.activeProjIdx ? " is-active" : ""}" data-proj-idx="${idx}" style="cursor:pointer">
+            <div class="studio-item-top">
+              <span>${esc(PROJ_CATEGORY_MAP[p.category] || p.category)}</span>
+              <span class="studio-item-badges">
+                ${p.featured ? '<span class="studio-chip is-draft">★ 精选</span>' : ""}
+                ${p.video ? '<span class="studio-chip">▶ 视频</span>' : ""}
+                <span class="studio-order-btns">
+                  <button type="button" class="studio-order-btn" data-move-proj="${idx}:-1" title="上移">↑</button>
+                  <button type="button" class="studio-order-btn" data-move-proj="${idx}:1" title="下移">↓</button>
+                </span>
+              </span>
+            </div>
+            <strong>${esc(p.name || "未命名项目")}：${esc(p.summary || "")}</strong>
+            <p>${esc(p.description || "")}</p>
+          </div>`,
+        )
+        .join("");
+      return;
+    }
+
+    if (state.section === "links") {
+      const q = state.search.trim().toLowerCase();
+      const rows = state.links
+        .map((l, idx) => ({ l, idx }))
+        .filter(({ l }) => !q || `${l.name} ${l.url} ${l.description}`.toLowerCase().includes(q));
+
+      if (!rows.length) {
+        itemsBox.innerHTML = `<div class="studio-empty-list">暂无友链，点击右上角「+ 加友链」添加</div>`;
+        return;
+      }
+      itemsBox.innerHTML = rows
+        .map(
+          ({ l, idx }) => `<div class="studio-item${idx === state.activeLinkIdx ? " is-active" : ""}" data-link-idx="${idx}" style="cursor:pointer">
+            <div class="studio-item-top">
+              <span>${esc(l.url.replace(/^https?:\/\//, ""))}</span>
+              <span class="studio-order-btns">
+                <button type="button" class="studio-order-btn" data-move-link="${idx}:-1" title="上移">↑</button>
+                <button type="button" class="studio-order-btn" data-move-link="${idx}:1" title="下移">↓</button>
+              </span>
+            </div>
+            <strong>${esc(l.name || "未命名站点")}</strong>
+            <p>${esc(l.description || "")}</p>
+          </div>`,
+        )
+        .join("");
+      return;
+    }
+
+    // Markdown 文档列表（文章 / 短想法 / 关于与现在页）
     const rows = filteredDocs();
     if (!rows.length) {
       itemsBox.innerHTML = `<div class="studio-empty-list">当前筛选下还没有内容</div>`;
@@ -964,6 +1220,7 @@ function bootStudio() {
     itemsBox.innerHTML = rows
       .map((doc) => {
         const active = doc.id === state.activeId;
+        const pageTag = doc.kind === "pages" ? (doc.slug === "about" ? "关于页 (/about)" : "现在页 (/now)") : "";
         const displayTitle =
           doc.meta.title ||
           (doc.kind === "notes"
@@ -979,7 +1236,7 @@ function bootStudio() {
             .slice(0, 72);
         return `<button type="button" class="studio-item${active ? " is-active" : ""}" data-doc-id="${esc(doc.id)}">
           <div class="studio-item-top">
-            <span>${esc(doc.meta.date || "")}</span>
+            <span>${esc(pageTag || doc.meta.date || "")}</span>
             <span class="studio-item-badges">
               ${doc.dirty || doc.isNew ? '<i class="studio-dirty-dot" title="有未保存修改"></i>' : ""}
               ${doc.meta.draft ? '<span class="studio-chip is-draft">草稿</span>' : ""}
@@ -993,33 +1250,563 @@ function bootStudio() {
       .join("");
   }
 
-  function renderMediaGrid() {
-    if (!mediaGrid) return;
-    if (!state.media.length) {
-      mediaGrid.innerHTML = `<p style="color:var(--ink-faint);font-size:14px">public/images 目录下暂无图片，点击右上角「上传图片」添加。</p>`;
+  // ──── 项目工作台渲染与保存逻辑 ────
+  function activeProject() {
+    return state.projects[state.activeProjIdx] || null;
+  }
+
+  function renderProjectPreview() {
+    const p = activeProject();
+    if (!projPreviewBox) return;
+    if (!p) {
+      projPreviewBox.innerHTML = `<p style="color:var(--ink-faint)">请选择或新建一个项目</p>`;
       return;
     }
-    mediaGrid.innerHTML = state.media
+    if (projAnchor) projAnchor.textContent = `/projects#${p.slug || "slug"}`;
+    if (projSync) projSync.textContent = state.projectsDirty ? "有未保存修改" : "已同步";
+    if (saveProjectsBtn) saveProjectsBtn.disabled = state.saving;
+
+    const posterSrc = resolveAssetUrl(p.poster || "/posters/local-rag.svg");
+    const videoSrc = p.video ? resolveAssetUrl(p.video) : "";
+    const catLabel = PROJ_CATEGORY_MAP[p.category] || p.category;
+    const tagsHtml = (p.tags || []).map((t) => `<li><span class="pill quiet">${esc(t)}</span></li>`).join("");
+
+    projPreviewBox.innerHTML = `
+      <article class="project-card" style="max-width:440px">
+        <div class="media">
+          <img src="${esc(posterSrc)}" alt="" width="1200" height="750" />
+          <span class="badge on-media">${esc(catLabel)}</span>
+          ${
+            videoSrc
+              ? `<button class="play" type="button" data-preview-video="${esc(videoSrc)}" aria-label="预览演示视频">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M9 7.5v9l8-4.5-8-4.5z"></path></svg>
+                </button>`
+              : ""
+          }
+          ${p.duration ? `<span class="duration">${esc(p.duration)}</span>` : ""}
+        </div>
+        <h3><span>${esc(p.name || "repo")}：${esc(p.summary || "短标题")}</span></h3>
+        <p>${esc(p.description || "项目描述")}</p>
+        <ul class="tag-row">${tagsHtml}</ul>
+      </article>
+    `;
+  }
+
+  function selectProject(idx) {
+    state.activeProjIdx = Math.max(0, Math.min(idx, state.projects.length - 1));
+    renderList();
+    const p = activeProject();
+    if (!p) {
+      renderProjectPreview();
+      return;
+    }
+    document.querySelectorAll("[data-proj-field]").forEach((el) => {
+      const key = el.dataset.projField;
+      el.value = p[key] ?? "";
+    });
+    const tagsEl = $("[data-proj-tags]");
+    if (tagsEl) tagsEl.value = (p.tags || []).join(", ");
+    const featEl = $("[data-proj-featured]");
+    if (featEl) featEl.checked = Boolean(p.featured);
+    renderProjectPreview();
+  }
+
+  document.querySelectorAll("[data-proj-field]").forEach((el) => {
+    el.addEventListener(
+      "input",
+      () => {
+        const p = activeProject();
+        if (!p) return;
+        const key = el.dataset.projField;
+        p[key] = key === "stars" ? Number(el.value) || 0 : el.value;
+        state.projectsDirty = true;
+        renderList();
+        renderProjectPreview();
+      },
+      { signal },
+    );
+  });
+
+  $("[data-proj-tags]")?.addEventListener(
+    "input",
+    (e) => {
+      const p = activeProject();
+      if (!p) return;
+      p.tags = e.target.value
+        .split(/[,，]/)
+        .map((s) => s.trim())
+        .filter(Boolean);
+      state.projectsDirty = true;
+      renderProjectPreview();
+    },
+    { signal },
+  );
+
+  $("[data-proj-featured]")?.addEventListener(
+    "change",
+    (e) => {
+      const p = activeProject();
+      if (!p) return;
+      p.featured = e.target.checked;
+      state.projectsDirty = true;
+      renderList();
+      renderProjectPreview();
+    },
+    { signal },
+  );
+
+  // 从 GitHub 自动拉取仓库信息
+  $("[data-gh-import-btn]")?.addEventListener(
+    "click",
+    async () => {
+      const p = activeProject();
+      const input = $("[data-gh-import-input]");
+      if (!p || !input?.value.trim()) {
+        showToast("请先粘贴 GitHub 仓库链接或名称", "warn");
+        return;
+      }
+      let raw = input.value.trim();
+      const m = /github\.com\/([^/]+\/[^/?#]+?)(?:\.git|\/)?$/i.exec(raw);
+      const ownerDefault = state.siteConfig?.author?.github || REPO_OWNER;
+      const fullSlug = m ? m[1] : raw.includes("/") ? raw : `${ownerDefault}/${raw}`;
+
+      showToast(`正在从 GitHub 获取 ${fullSlug}…`, "busy", 0);
+      try {
+        const headers = { Accept: "application/vnd.github+json" };
+        if (state.store?.token) headers.Authorization = `Bearer ${state.store.token}`;
+        const res = await fetch(`https://api.github.com/repos/${fullSlug}`, { headers });
+        if (!res.ok) throw new Error(`未找到仓库 ${fullSlug}`);
+        const d = await res.json();
+        p.name = d.name;
+        p.slug = slugifyInput(d.name, "project");
+        p.repo = d.owner?.login === ownerDefault ? d.name : d.full_name;
+        p.description = d.description || p.description || "";
+        p.summary = p.summary || (d.description ? d.description.slice(0, 14) : d.name);
+        p.title = p.title || p.summary || d.name;
+        p.language = d.language || p.language || "TypeScript";
+        p.stars = d.stargazers_count ?? 0;
+        if (Array.isArray(d.topics) && d.topics.length) {
+          p.tags = d.topics.slice(0, 4);
+        } else if (d.language && (!p.tags || !p.tags.length)) {
+          p.tags = [d.language];
+        }
+        state.projectsDirty = true;
+        selectProject(state.activeProjIdx);
+        showToast(`已填入 ${d.full_name}（★ ${d.stargazers_count}）`, "ok");
+      } catch (err) {
+        showToast(`拉取失败：${err?.message || err}`, "error");
+      }
+    },
+    { signal },
+  );
+
+  // 随机生成 1200×750 艺术渐变海报 SVG 并上传
+  $("[data-gen-poster]")?.addEventListener(
+    "click",
+    async () => {
+      const p = activeProject();
+      if (!p || !state.store) return;
+      const colors = POSTER_PALETTES[Math.floor(Math.random() * POSTER_PALETTES.length)];
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 750" width="1200" height="750">
+  <defs>
+    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="${colors[0]}"/>
+      <stop offset="0.5" stop-color="${colors[1]}"/>
+      <stop offset="1" stop-color="${colors[2]}"/>
+    </linearGradient>
+  </defs>
+  <rect width="1200" height="750" fill="url(#g)"/>
+</svg>`;
+      const fileName = `${slugifyInput(p.slug || p.name, "poster")}-${String(Date.now()).slice(-4)}.svg`;
+      const file = new File([svg], fileName, { type: "image/svg+xml" });
+      showToast("正在生成并上传渐变封面…", "busy", 0);
+      try {
+        const uploaded = await state.store.uploadAsset(file, "posters", fileName);
+        localBlobMap.set(uploaded.publicUrl, uploaded.previewUrl);
+        state.media.unshift(uploaded);
+        p.poster = uploaded.publicUrl;
+        state.projectsDirty = true;
+        selectProject(state.activeProjIdx);
+        showToast(`已生成封面：${uploaded.publicUrl}`, "ok");
+      } catch (err) {
+        showToast(`生成封面失败：${err?.message || err}`, "error");
+      }
+    },
+    { signal },
+  );
+
+  // 上传自定义封面图
+  $("[data-upload-poster]")?.addEventListener("click", () => posterPicker?.click(), { signal });
+  posterPicker?.addEventListener(
+    "change",
+    async () => {
+      const file = posterPicker.files?.[0];
+      const p = activeProject();
+      if (!file || !p || !state.store) return;
+      posterPicker.value = "";
+      const ext = (file.name.split(".").pop() || "png").toLowerCase().replace(/[^a-z0-9]/g, "");
+      const safeName = `${slugifyInput(p.slug || p.name, "poster")}-${String(Date.now()).slice(-4)}.${ext}`;
+      showToast(`正在上传封面 ${safeName}…`, "busy", 0);
+      try {
+        const uploaded = await state.store.uploadAsset(file, "posters", safeName);
+        localBlobMap.set(uploaded.publicUrl, uploaded.previewUrl);
+        state.media.unshift(uploaded);
+        p.poster = uploaded.publicUrl;
+        state.projectsDirty = true;
+        selectProject(state.activeProjIdx);
+        showToast(`封面已上传：${uploaded.publicUrl}`, "ok");
+      } catch (err) {
+        showToast(`上传失败：${err?.message || err}`, "error");
+      }
+    },
+    { signal },
+  );
+
+  // 上传项目演示视频并自动测算时长
+  $("[data-upload-video]")?.addEventListener("click", () => videoPicker?.click(), { signal });
+  videoPicker?.addEventListener(
+    "change",
+    async () => {
+      const file = videoPicker.files?.[0];
+      const p = activeProject();
+      if (!file || !p || !state.store) return;
+      videoPicker.value = "";
+      const ext = (file.name.split(".").pop() || "mp4").toLowerCase().replace(/[^a-z0-9]/g, "");
+      const safeName = `${slugifyInput(p.slug || p.name, "demo")}-${String(Date.now()).slice(-4)}.${ext}`;
+      const sizeMb = (file.size / (1024 * 1024)).toFixed(1);
+      showToast(`正在上传视频 ${safeName}（${sizeMb} MB）…`, "busy", 0);
+      try {
+        const uploaded = await state.store.uploadAsset(file, "media", safeName);
+        localBlobMap.set(uploaded.publicUrl, uploaded.previewUrl);
+        state.media.unshift(uploaded);
+        const dur = await measureVideoDuration(uploaded.previewUrl);
+        p.video = uploaded.publicUrl;
+        if (dur) p.duration = dur;
+        p.category = "video";
+        state.projectsDirty = true;
+        selectProject(state.activeProjIdx);
+        showToast(`演示视频已上传：${uploaded.publicUrl}${dur ? `（时长 ${dur}）` : ""}`, "ok", 4000);
+      } catch (err) {
+        showToast(`视频上传失败：${err?.message || err}`, "error", 5000);
+      }
+    },
+    { signal },
+  );
+
+  // 预览项目视频弹窗
+  projPreviewBox?.addEventListener(
+    "click",
+    (e) => {
+      const btn = e.target.closest("[data-preview-video]");
+      if (!btn || !videoDialog) return;
+      const v = videoDialog.querySelector("video");
+      if (!v) return;
+      v.src = btn.dataset.previewVideo;
+      videoDialog.showModal();
+      v.play().catch(() => {});
+    },
+    { signal },
+  );
+  $("[data-close-studio-video]")?.addEventListener(
+    "click",
+    () => {
+      const v = videoDialog?.querySelector("video");
+      v?.pause();
+      videoDialog?.close();
+    },
+    { signal },
+  );
+
+  // 保存全部项目到 src/data/projects.json
+  async function saveProjectsData() {
+    if (!state.store || state.saving) return;
+    const cleanList = state.projects.map((p) => {
+      const item = {
+        slug: slugifyInput(p.slug || p.name, "project"),
+        name: p.name || "unnamed",
+        summary: p.summary || p.title || p.name || "",
+        title: p.title || p.summary || p.name || "",
+        description: p.description || "",
+        category: p.category || "web",
+        tags: Array.isArray(p.tags) ? p.tags : [],
+        repo: p.repo || p.name || "",
+        stars: Number(p.stars) || 0,
+        language: p.language || "TypeScript",
+        featured: Boolean(p.featured),
+        poster: p.poster || "/posters/local-rag.svg",
+      };
+      if (p.video && p.video.trim()) item.video = p.video.trim();
+      if (p.duration && p.duration.trim()) item.duration = p.duration.trim();
+      return item;
+    });
+
+    state.saving = true;
+    renderProjectPreview();
+    showToast("正在保存项目列表至仓库…", "busy", 0);
+    try {
+      const jsonText = `${JSON.stringify(cleanList, null, 2)}\n`;
+      const res = await state.store.saveFile("src/data/projects.json", jsonText, state.projectsSha, "content(projects): 更新项目展示列表");
+      state.projectsSha = res.sha || state.projectsSha;
+      state.projectsDirty = false;
+      state.saving = false;
+      renderProjectPreview();
+      showToast("项目列表已保存并触发线上构建", "ok", 3600);
+    } catch (err) {
+      state.saving = false;
+      renderProjectPreview();
+      showToast(`保存项目失败：${err?.message || err}`, "error", 5000);
+    }
+  }
+  saveProjectsBtn?.addEventListener("click", saveProjectsData, { signal });
+
+  deleteProjBtn?.addEventListener(
+    "click",
+    () => {
+      const p = activeProject();
+      if (!p) return;
+      if (!window.confirm(`确定从项目列表中移除「${p.name}」吗？（移除后点击右上角「保存项目列表」生效）`)) return;
+      state.projects.splice(state.activeProjIdx, 1);
+      state.projectsDirty = true;
+      selectProject(Math.max(0, state.activeProjIdx - 1));
+    },
+    { signal },
+  );
+
+  // ──── 友链管理工作台逻辑 ────
+  function activeLink() {
+    return state.links[state.activeLinkIdx] || null;
+  }
+
+  function renderLinkPreview() {
+    if (!linkPreviewBox) return;
+    if (linksSync) linksSync.textContent = state.linksDirty ? "有未保存修改" : "已同步";
+    if (saveLinksBtn) saveLinksBtn.disabled = state.saving;
+    linkPreviewBox.innerHTML = state.links
+      .map(
+        (l) => `<li>
+          <a href="${esc(l.url || "#")}" target="_blank" rel="noopener noreferrer">
+            <img src="${esc(resolveAssetUrl(l.avatar || "/avatars/bei.svg"))}" alt="" width="48" height="48" />
+            <span>
+              <strong>${esc(l.name || "未命名站点")}</strong>
+              <p>${esc(l.description || "")}</p>
+            </span>
+          </a>
+        </li>`,
+      )
+      .join("");
+  }
+
+  function selectLink(idx) {
+    state.activeLinkIdx = Math.max(0, Math.min(idx, state.links.length - 1));
+    renderList();
+    const l = activeLink();
+    if (!l) {
+      renderLinkPreview();
+      return;
+    }
+    document.querySelectorAll("[data-link-field]").forEach((el) => {
+      el.value = l[el.dataset.linkField] ?? "";
+    });
+    renderLinkPreview();
+  }
+
+  document.querySelectorAll("[data-link-field]").forEach((el) => {
+    el.addEventListener(
+      "input",
+      () => {
+        const l = activeLink();
+        if (!l) return;
+        l[el.dataset.linkField] = el.value;
+        state.linksDirty = true;
+        renderList();
+        renderLinkPreview();
+      },
+      { signal },
+    );
+  });
+
+  $("[data-fetch-favicon]")?.addEventListener(
+    "click",
+    () => {
+      const l = activeLink();
+      if (!l || !l.url) {
+        showToast("请先填写对方站点网址", "warn");
+        return;
+      }
+      try {
+        const host = new URL(l.url).hostname;
+        l.avatar = `https://www.google.com/s2/favicons?domain=${encodeURIComponent(host)}&sz=128`;
+        state.linksDirty = true;
+        selectLink(state.activeLinkIdx);
+        showToast("已自动填入站点高清图标", "ok");
+      } catch {
+        showToast("站点网址格式不正确", "error");
+      }
+    },
+    { signal },
+  );
+
+  $("[data-upload-avatar]")?.addEventListener("click", () => avatarPicker?.click(), { signal });
+  avatarPicker?.addEventListener(
+    "change",
+    async () => {
+      const file = avatarPicker.files?.[0];
+      const l = activeLink();
+      if (!file || !l || !state.store) return;
+      avatarPicker.value = "";
+      const ext = (file.name.split(".").pop() || "png").toLowerCase().replace(/[^a-z0-9]/g, "");
+      const safeName = `${slugifyInput(l.name, "friend")}-${String(Date.now()).slice(-4)}.${ext}`;
+      showToast(`正在上传友链头像…`, "busy", 0);
+      try {
+        const uploaded = await state.store.uploadAsset(file, "avatars", safeName);
+        localBlobMap.set(uploaded.publicUrl, uploaded.previewUrl);
+        state.media.unshift(uploaded);
+        l.avatar = uploaded.publicUrl;
+        state.linksDirty = true;
+        selectLink(state.activeLinkIdx);
+        showToast("头像已上传", "ok");
+      } catch (err) {
+        showToast(`上传失败：${err?.message || err}`, "error");
+      }
+    },
+    { signal },
+  );
+
+  async function saveLinksData() {
+    if (!state.store || state.saving) return;
+    state.saving = true;
+    renderLinkPreview();
+    showToast("正在保存友链列表…", "busy", 0);
+    try {
+      const jsonText = `${JSON.stringify(state.links, null, 2)}\n`;
+      const res = await state.store.saveFile("src/data/links.json", jsonText, state.linksSha, "content(links): 更新友情链接列表");
+      state.linksSha = res.sha || state.linksSha;
+      state.linksDirty = false;
+      state.saving = false;
+      renderLinkPreview();
+      showToast("友链列表已保存上线", "ok", 3500);
+    } catch (err) {
+      state.saving = false;
+      renderLinkPreview();
+      showToast(`保存友链失败：${err?.message || err}`, "error");
+    }
+  }
+  saveLinksBtn?.addEventListener("click", saveLinksData, { signal });
+
+  deleteLinkBtn?.addEventListener(
+    "click",
+    () => {
+      const l = activeLink();
+      if (!l) return;
+      if (!window.confirm(`确定移除友链「${l.name}」吗？`)) return;
+      state.links.splice(state.activeLinkIdx, 1);
+      state.linksDirty = true;
+      selectLink(Math.max(0, state.activeLinkIdx - 1));
+    },
+    { signal },
+  );
+
+  // ──── 站点全局设置面板逻辑 ────
+  function renderSiteSettingsForm() {
+    if (siteSync) siteSync.textContent = state.siteDirty ? "有未保存修改" : "已同步";
+    if (saveSiteBtn) saveSiteBtn.disabled = state.saving;
+    document.querySelectorAll("[data-site-field]").forEach((el) => {
+      el.value = getByPath(state.siteConfig, el.dataset.siteField);
+    });
+  }
+
+  document.querySelectorAll("[data-site-field]").forEach((el) => {
+    el.addEventListener(
+      "input",
+      () => {
+        const path = el.dataset.siteField;
+        setByPath(state.siteConfig, path, el.value);
+        if (path === "description" && state.siteConfig.author) {
+          state.siteConfig.author.bio = el.value;
+        }
+        if (path === "author.github") {
+          setByPath(state.siteConfig, "social.github", `https://github.com/${el.value.trim()}`);
+        }
+        if (path === "author.email") {
+          setByPath(state.siteConfig, "social.email", `mailto:${el.value.trim()}`);
+        }
+        state.siteDirty = true;
+        if (siteSync) siteSync.textContent = "有未保存修改";
+        renderList();
+      },
+      { signal },
+    );
+  });
+
+  async function saveSiteConfigData() {
+    if (!state.store || state.saving) return;
+    state.saving = true;
+    renderSiteSettingsForm();
+    showToast("正在保存站点全局设置…", "busy", 0);
+    try {
+      const jsonText = `${JSON.stringify(state.siteConfig, null, 2)}\n`;
+      const res = await state.store.saveFile("src/data/site.json", jsonText, state.siteSha, "config: 更新站点全局设置");
+      state.siteSha = res.sha || state.siteSha;
+      state.siteDirty = false;
+      state.saving = false;
+      renderSiteSettingsForm();
+      renderList();
+      showToast("站点设置已保存并触发线上构建", "ok", 3800);
+    } catch (err) {
+      state.saving = false;
+      renderSiteSettingsForm();
+      showToast(`保存设置失败：${err?.message || err}`, "error");
+    }
+  }
+  saveSiteBtn?.addEventListener("click", saveSiteConfigData, { signal });
+
+  // ──── 媒体与视频中心渲染逻辑 ────
+  function renderMediaGrid() {
+    if (!mediaGrid) return;
+    document.querySelectorAll("[data-media-filter]").forEach((btn) => {
+      btn.classList.toggle("is-active", btn.dataset.mediaFilter === state.mediaFilter);
+    });
+    const list = state.media.filter((m) => state.mediaFilter === "all" || m.bucket === state.mediaFilter);
+    if (!list.length) {
+      mediaGrid.innerHTML = `<p style="color:var(--ink-faint);font-size:14px">当前分类下暂无媒体文件，点击右上角上传图片或视频。</p>`;
+      return;
+    }
+    mediaGrid.innerHTML = list
       .map(
         (m) => `<div class="studio-media-card">
-        <div class="studio-media-thumb"><img src="${esc(m.previewUrl)}" alt="${esc(m.name)}" loading="lazy" /></div>
+        <div class="studio-media-thumb">
+          ${
+            m.isVideo
+              ? `<video src="${esc(m.previewUrl)}" muted playsinline preload="metadata" style="width:100%;height:100%;object-fit:cover"></video>`
+              : `<img src="${esc(m.previewUrl)}" alt="${esc(m.name)}" loading="lazy" />`
+          }
+        </div>
         <div class="studio-media-foot">
           <span title="${esc(m.publicUrl)}">${esc(m.name)}</span>
-          <button type="button" data-copy-md="![${esc(m.name)}](${esc(m.publicUrl)})">复制</button>
+          <button type="button" data-copy-md="${m.isVideo ? esc(m.publicUrl) : `![${esc(m.name)}](${esc(m.publicUrl)})`}">复制</button>
         </div>
       </div>`,
       )
       .join("");
   }
 
+  document.querySelectorAll("[data-media-filter]").forEach((btn) => {
+    btn.addEventListener(
+      "click",
+      () => {
+        state.mediaFilter = btn.dataset.mediaFilter || "all";
+        renderMediaGrid();
+      },
+      { signal },
+    );
+  });
+
+  // ──── Markdown 编辑器原有完整逻辑 ────
   function renderTagsChips(doc) {
     if (!tagsChips) return;
     const tags = Array.isArray(doc.meta.tags) ? doc.meta.tags : [];
     tagsChips.innerHTML = tags
-      .map(
-        (t, idx) =>
-          `<span class="studio-tag-chip">${esc(t)}<button type="button" data-remove-tag="${idx}" aria-label="移除标签">×</button></span>`,
-      )
+      .map((t, idx) => `<span class="studio-tag-chip">${esc(t)}<button type="button" data-remove-tag="${idx}">×</button></span>`)
       .join("");
   }
 
@@ -1038,9 +1825,7 @@ function bootStudio() {
             ? "保存到本地"
             : "保存并发布";
     }
-    if (deleteBtn) {
-      deleteBtn.hidden = doc.kind === "pages";
-    }
+    if (deleteBtn) deleteBtn.hidden = doc.kind === "pages";
   }
 
   let previewTimer = 0;
@@ -1049,28 +1834,24 @@ function bootStudio() {
     if (!doc) return;
     const rawChars = doc.body.replace(/\s+/g, "").length;
     const mins = Math.max(1, Math.round(rawChars / 380));
-    if (wordStats) {
-      wordStats.textContent = `${rawChars} 字 · 约 ${mins} 分钟阅读`;
-    }
+    if (wordStats) wordStats.textContent = `${rawChars} 字 · 约 ${mins} 分钟阅读`;
 
     const run = () => {
       if (previewKicker) {
-        const label =
+        previewKicker.textContent =
           doc.kind === "posts"
             ? `${doc.meta.date} · ${CATEGORY_MAP[doc.meta.category] || "文章"}${doc.meta.draft ? " · 草稿预览" : ""}`
             : doc.kind === "notes"
               ? `${doc.meta.date} · 短想法预览`
-              : `最近更新 ${doc.meta.updated || doc.meta.date}`;
-        previewKicker.textContent = label;
+              : `独立页面 · /${doc.slug} · 更新于 ${doc.meta.updated || doc.meta.date}`;
       }
       const titleHtml = doc.meta.title ? `<h1 style="font-size:clamp(26px,2.6vw,36px);margin-bottom:0.6em">${esc(doc.meta.title)}</h1>` : "";
       const bodyHtml = renderMarkdownToHtml(doc.body, {
-        resolveImgUrl,
+        resolveAssetUrl,
         resolveInternal: resolveInternalCard,
         unfurlCache,
       });
       previewInner.innerHTML = `${titleHtml}${bodyHtml || '<p style="color:var(--ink-faint)">在左侧输入 Markdown 正文，单行粘贴链接将自动渲染为预览卡片…</p>'}`;
-      // 激活预览区内未缓存的外链动态展开与视频点击播放
       setupUnfurl(signal);
     };
 
@@ -1089,17 +1870,14 @@ function bootStudio() {
     const isNote = doc.kind === "notes";
     const isPage = doc.kind === "pages";
 
-    if (slugPrefix) {
-      slugPrefix.textContent = isPost ? "/posts/" : isNote ? "/notes/" : "/";
-    }
+    if (slugPrefix) slugPrefix.textContent = isPost ? "/posts/" : isNote ? "/notes/" : "/";
     if (slugInput) {
       slugInput.value = doc.slug;
-      slugInput.readOnly = !doc.isNew;
+      slugInput.readOnly = !doc.isNew || isPage;
     }
-
     if (titleInput) {
       titleInput.value = doc.meta.title || "";
-      titleInput.placeholder = isNote ? "可选小标题（短想法可直接留空写正文）…" : "输入文章标题…";
+      titleInput.placeholder = isNote ? "可选小标题（短想法可直接留空写正文）…" : "输入标题…";
     }
     if (descInput) {
       descInput.hidden = isNote;
@@ -1127,46 +1905,6 @@ function bootStudio() {
     renderList();
   }
 
-  // ──── 创建新文章或新短想法 ────
-  function createNewEntry(kind) {
-    const date = todayIso();
-    const isNote = kind === "notes";
-    const defaultSlug = isNote
-      ? `${date}-note-${String(new Date().getHours()).padStart(2, "0")}${String(new Date().getMinutes()).padStart(2, "0")}`
-      : `new-post-${String(Date.now()).slice(-4)}`;
-    const folder = isNote ? "src/content/notes" : "src/content/posts";
-    const path = `${folder}/${defaultSlug}.md`;
-    const defaultCat = state.catFilter !== "all" && state.catFilter !== "draft" ? state.catFilter : "notes";
-
-    const entry = {
-      id: path,
-      path,
-      slug: defaultSlug,
-      ext: "md",
-      kind,
-      sha: null,
-      isNew: true,
-      dirty: true,
-      meta: {
-        title: "",
-        description: "",
-        date,
-        updated: "",
-        category: defaultCat,
-        tags: [],
-        draft: false,
-      },
-      body: "",
-      savedRaw: "",
-    };
-    state.docs.unshift(entry);
-    state.section = kind;
-    selectDoc(entry.id);
-    if (isNote) textarea?.focus();
-    else titleInput?.focus();
-  }
-
-  // ──── 保存当前文档 ────
   async function saveActiveDoc() {
     const doc = activeDoc();
     if (!doc || !state.store || state.saving) return;
@@ -1177,13 +1915,12 @@ function bootStudio() {
       return;
     }
 
-    // 新建条目整理合法文件名 slug
-    if (doc.isNew) {
+    if (doc.isNew && doc.kind !== "pages") {
       const cleanSlug = slugifyInput(slugInput?.value || doc.meta.title, doc.kind === "notes" ? `${doc.meta.date}-note` : "post");
       const folder = doc.kind === "notes" ? "src/content/notes" : "src/content/posts";
       const nextPath = `${folder}/${cleanSlug}.md`;
       if (state.docs.some((d) => d !== doc && d.path === nextPath)) {
-        showToast(`文件名 ${cleanSlug}.md 已存在，请换一个别名`, "error");
+        showToast(`文件名 ${cleanSlug}.md 已存在，请修改顶部 URL 别名`, "error");
         slugInput?.focus();
         return;
       }
@@ -1195,9 +1932,7 @@ function bootStudio() {
     }
 
     const raw = serializeMarkdownDoc(doc.kind, doc.meta, doc.body);
-    const actionWord = doc.isNew ? "新增" : "更新";
-    const label = doc.meta.title || doc.slug;
-    const commitMsg = `content(${doc.kind}): ${actionWord} ${label}`;
+    const commitMsg = `content(${doc.kind}): ${doc.isNew ? "新增" : "更新"} ${doc.meta.title || doc.slug}`;
 
     state.saving = true;
     syncToolbarState(doc);
@@ -1213,60 +1948,41 @@ function bootStudio() {
       state.saving = false;
       syncToolbarState(doc);
       renderList();
-      showToast(
-        state.store.mode === "local"
-          ? "已写入本地仓库文件"
-          : "已提交至 GitHub，Cloudflare 正在自动构建上线",
-        "ok",
-        3800,
-      );
+      showToast(state.store.mode === "local" ? "已写入本地文件" : "已提交至 GitHub，正在自动构建上线", "ok", 3800);
     } catch (err) {
       state.saving = false;
       syncToolbarState(doc);
-      if (err?.message === "AUTH_EXPIRED") {
-        authGate.hidden = false;
-        showToast("登录已过期，请重新连接 GitHub", "error");
-      } else {
-        showToast(`保存失败：${err?.message || err}`, "error", 5000);
-      }
+      showToast(`保存失败：${err?.message || err}`, "error", 5000);
     }
   }
 
-  // ──── 删除当前文档 ────
   async function deleteActiveDoc() {
     const doc = activeDoc();
     if (!doc || doc.kind === "pages" || !state.store) return;
     const name = doc.meta.title || doc.slug;
-    if (!window.confirm(`确定要永久删除「${name}」吗？此操作会直接提交删除到仓库。`)) return;
+    if (!window.confirm(`确定要永久删除「${name}」吗？`)) return;
 
-    if (doc.isNew) {
+    if (doc.isNew && !doc.sha) {
       state.docs = state.docs.filter((d) => d !== doc);
-      const next = filteredDocs()[0];
-      selectDoc(next?.id || null);
-      showToast("已移除未保存草稿", "ok");
+      selectDoc(filteredDocs()[0]?.id || null);
       return;
     }
-
-    showToast("正在删除文件…", "busy", 0);
+    showToast("正在删除…", "busy", 0);
     try {
       await state.store.deleteFile(doc.path, doc.sha, `content(${doc.kind}): 删除 ${name}`);
       state.docs = state.docs.filter((d) => d !== doc);
-      const next = filteredDocs()[0];
-      selectDoc(next?.id || null);
+      selectDoc(filteredDocs()[0]?.id || null);
       showToast(`已删除「${name}」`, "ok");
     } catch (err) {
-      showToast(`删除失败：${err?.message || err}`, "error", 4500);
+      showToast(`删除失败：${err?.message || err}`, "error");
     }
   }
 
-  // ──── 上传图片并插入光标位置 ────
   function insertAtCursor(snippet) {
     if (!textarea) return;
     const start = textarea.selectionStart ?? textarea.value.length;
     const end = textarea.selectionEnd ?? textarea.value.length;
-    const before = textarea.value.slice(0, start);
-    const after = textarea.value.slice(end);
-    textarea.value = `${before}${snippet}${after}`;
+    textarea.value = `${textarea.value.slice(0, start)}${snippet}${textarea.value.slice(end)}`;
     const caret = start + snippet.length;
     textarea.setSelectionRange(caret, caret);
     textarea.focus();
@@ -1278,37 +1994,32 @@ function bootStudio() {
     }
   }
 
-  async function handleImageFiles(files, insertIntoEditor = true) {
+  async function handleContentImages(files, insertIntoEditor = true) {
     if (!state.store || !files?.length) return;
     for (const file of files) {
       if (!file.type.startsWith("image/")) continue;
       const ext = (file.name.split(".").pop() || "png").toLowerCase().replace(/[^a-z0-9]/g, "") || "png";
-      const base = file.name
-        .replace(/\.[^.]+$/, "")
-        .toLowerCase()
-        .replace(/[^a-z0-9-]+/g, "-")
-        .replace(/^-+|-+$/g, "") || "img";
+      const base = slugifyInput(file.name.replace(/\.[^.]+$/, ""), "img");
       const safeName = `${todayIso().replace(/-/g, "")}-${base}-${String(Date.now()).slice(-4)}.${ext}`;
-
       showToast(`正在上传图片 ${safeName}…`, "busy", 0);
       try {
-        const uploaded = await state.store.uploadImage(file, safeName);
+        const uploaded = await state.store.uploadAsset(file, "images", safeName);
         localBlobMap.set(uploaded.publicUrl, uploaded.previewUrl);
         state.media.unshift(uploaded);
         renderRailCounts();
         if (state.section === "media") renderMediaGrid();
-        if (insertIntoEditor && state.section !== "media") {
+        if (insertIntoEditor && ["posts", "notes", "pages"].includes(state.section)) {
           const needBreak = textarea.value && !textarea.value.endsWith("\n") ? "\n" : "";
           insertAtCursor(`${needBreak}![${base}](${uploaded.publicUrl})\n`);
         }
         showToast(`图片已上传：${uploaded.publicUrl}`, "ok");
       } catch (err) {
-        showToast(`图片上传失败：${err?.message || err}`, "error", 4500);
+        showToast(`图片上传失败：${err?.message || err}`, "error");
       }
     }
   }
 
-  // ──── 绑定表单与编辑器交互事件 ────
+  // ──── 导航与新建按钮分发 ────
   document.querySelectorAll("[data-nav-target]").forEach((btn) => {
     btn.addEventListener(
       "click",
@@ -1316,304 +2027,321 @@ function bootStudio() {
         state.section = btn.dataset.navTarget || "posts";
         state.catFilter = btn.dataset.navCat || "all";
         renderList();
-        if (state.section !== "media") {
+        if (["posts", "notes", "pages"].includes(state.section)) {
           const rows = filteredDocs();
-          if (rows.length && !rows.some((r) => r.id === state.activeId)) {
-            selectDoc(rows[0].id);
-          } else if (rows.length) {
-            selectDoc(state.activeId);
-          }
+          if (rows.length && !rows.some((r) => r.id === state.activeId)) selectDoc(rows[0].id);
+          else if (rows.length) selectDoc(state.activeId);
+        } else if (state.section === "projects") {
+          selectProject(state.activeProjIdx);
+        } else if (state.section === "links") {
+          selectLink(state.activeLinkIdx);
         }
       },
       { signal },
     );
   });
-
-  itemsBox?.addEventListener(
-    "click",
-    (e) => {
-      const item = e.target.closest("[data-doc-id]");
-      if (item?.dataset.docId) selectDoc(item.dataset.docId);
-    },
-    { signal },
-  );
-
-  listSearch?.addEventListener(
-    "input",
-    () => {
-      state.search = listSearch.value;
-      renderList();
-    },
-    { signal },
-  );
 
   newBtn?.addEventListener(
     "click",
-    () => createNewEntry(state.section === "notes" ? "notes" : "posts"),
+    () => {
+      if (state.section === "projects") {
+        const idNum = state.projects.length + 1;
+        state.projects.unshift({
+          slug: `new-project-${idNum}`,
+          name: `new-project-${idNum}`,
+          summary: "一句话亮点",
+          title: "新项目标题",
+          description: "在这里填写项目的简要介绍，或直接在上方粘贴 GitHub 地址一键导入。",
+          category: "agent",
+          tags: ["TypeScript"],
+          repo: `new-project-${idNum}`,
+          stars: 0,
+          language: "TypeScript",
+          featured: false,
+          poster: "/posters/local-rag.svg",
+          video: "",
+          duration: "",
+        });
+        state.projectsDirty = true;
+        selectProject(0);
+        $("[data-gh-import-input]")?.focus();
+        return;
+      }
+
+      if (state.section === "links") {
+        state.links.unshift({
+          name: "新朋友的博客",
+          url: "https://",
+          avatar: "/avatars/bei.svg",
+          description: "一句话介绍这位朋友的站点。",
+        });
+        state.linksDirty = true;
+        selectLink(0);
+        $('[data-link-field="name"]')?.focus();
+        return;
+      }
+
+      // 新建文章或短想法
+      const kind = state.section === "notes" ? "notes" : "posts";
+      const date = todayIso();
+      const defaultSlug =
+        kind === "notes"
+          ? `${date}-note-${String(new Date().getHours()).padStart(2, "0")}${String(new Date().getMinutes()).padStart(2, "0")}`
+          : `new-post-${String(Date.now()).slice(-4)}`;
+      const folder = kind === "notes" ? "src/content/notes" : "src/content/posts";
+      const path = `${folder}/${defaultSlug}.md`;
+      const defaultCat = state.catFilter !== "all" && state.catFilter !== "draft" ? state.catFilter : "notes";
+      const entry = {
+        id: path,
+        path,
+        slug: defaultSlug,
+        ext: "md",
+        kind,
+        sha: null,
+        isNew: true,
+        dirty: true,
+        meta: { title: "", description: "", date, updated: date, category: defaultCat, tags: [], draft: false },
+        body: "",
+        savedRaw: "",
+      };
+      state.docs.unshift(entry);
+      selectDoc(entry.id);
+      if (kind === "notes") textarea?.focus();
+      else titleInput?.focus();
+    },
     { signal },
   );
 
+  // 中栏列表点击选择与上下移动排序
+  itemsBox?.addEventListener(
+    "click",
+    (e) => {
+      const moveProj = e.target.closest("[data-move-proj]");
+      if (moveProj) {
+        e.stopPropagation();
+        const [idxStr, dirStr] = moveProj.dataset.moveProj.split(":");
+        const idx = Number(idxStr);
+        const nextIdx = idx + Number(dirStr);
+        if (nextIdx >= 0 && nextIdx < state.projects.length) {
+          const [moved] = state.projects.splice(idx, 1);
+          state.projects.splice(nextIdx, 0, moved);
+          state.projectsDirty = true;
+          selectProject(nextIdx);
+        }
+        return;
+      }
+
+      const moveLink = e.target.closest("[data-move-link]");
+      if (moveLink) {
+        e.stopPropagation();
+        const [idxStr, dirStr] = moveLink.dataset.moveLink.split(":");
+        const idx = Number(idxStr);
+        const nextIdx = idx + Number(dirStr);
+        if (nextIdx >= 0 && nextIdx < state.links.length) {
+          const [moved] = state.links.splice(idx, 1);
+          state.links.splice(nextIdx, 0, moved);
+          state.linksDirty = true;
+          selectLink(nextIdx);
+        }
+        return;
+      }
+
+      const projItem = e.target.closest("[data-proj-idx]");
+      if (projItem) {
+        selectProject(Number(projItem.dataset.projIdx));
+        return;
+      }
+
+      const linkItem = e.target.closest("[data-link-idx]");
+      if (linkItem) {
+        selectLink(Number(linkItem.dataset.linkIdx));
+        return;
+      }
+
+      const docItem = e.target.closest("[data-doc-id]");
+      if (docItem?.dataset.docId) selectDoc(docItem.dataset.docId);
+    },
+    { signal },
+  );
+
+  listSearch?.addEventListener("input", () => { state.search = listSearch.value; renderList(); }, { signal });
   saveBtn?.addEventListener("click", saveActiveDoc, { signal });
   deleteBtn?.addEventListener("click", deleteActiveDoc, { signal });
 
-  slugInput?.addEventListener(
-    "input",
-    () => {
-      const doc = activeDoc();
-      if (doc && doc.isNew) doc.slug = slugInput.value.trim();
-    },
-    { signal },
-  );
+  slugInput?.addEventListener("input", () => { const d = activeDoc(); if (d && d.isNew) d.slug = slugInput.value.trim(); }, { signal });
+  titleInput?.addEventListener("input", () => {
+    const d = activeDoc();
+    if (!d) return;
+    d.meta.title = titleInput.value;
+    if (d.isNew && d.kind === "posts" && slugInput && slugInput.value.startsWith("new-post-")) {
+      const ascii = slugifyInput(titleInput.value, "");
+      if (ascii) slugInput.value = ascii;
+    }
+    markDirty();
+    updateLivePreview();
+  }, { signal });
+  descInput?.addEventListener("input", () => { const d = activeDoc(); if (d) { d.meta.description = descInput.value; markDirty(); } }, { signal });
+  catSelect?.addEventListener("change", () => { const d = activeDoc(); if (d) { d.meta.category = catSelect.value; markDirty(); updateLivePreview(true); } }, { signal });
+  dateInput?.addEventListener("change", () => {
+    const d = activeDoc();
+    if (!d) return;
+    if (d.kind === "pages") d.meta.updated = dateInput.value;
+    else d.meta.date = dateInput.value;
+    markDirty();
+    updateLivePreview(true);
+  }, { signal });
+  draftCheck?.addEventListener("change", () => { const d = activeDoc(); if (d) { d.meta.draft = draftCheck.checked; markDirty(); updateLivePreview(true); } }, { signal });
 
-  titleInput?.addEventListener(
-    "input",
-    () => {
-      const doc = activeDoc();
-      if (!doc) return;
-      doc.meta.title = titleInput.value;
-      if (doc.isNew && doc.kind === "posts" && slugInput && slugInput.value.startsWith("new-post-")) {
-        const ascii = slugifyInput(titleInput.value, "");
-        if (ascii && !ascii.startsWith("-")) slugInput.value = ascii;
-      }
-      markDirty();
-      updateLivePreview();
-    },
-    { signal },
-  );
-
-  descInput?.addEventListener(
-    "input",
-    () => {
-      const doc = activeDoc();
-      if (!doc) return;
-      doc.meta.description = descInput.value;
-      markDirty();
-    },
-    { signal },
-  );
-
-  catSelect?.addEventListener(
-    "change",
-    () => {
-      const doc = activeDoc();
-      if (!doc) return;
-      doc.meta.category = catSelect.value;
-      markDirty();
-      updateLivePreview(true);
-    },
-    { signal },
-  );
-
-  dateInput?.addEventListener(
-    "change",
-    () => {
-      const doc = activeDoc();
-      if (!doc) return;
-      if (doc.kind === "pages") doc.meta.updated = dateInput.value;
-      else doc.meta.date = dateInput.value;
-      markDirty();
-      updateLivePreview(true);
-    },
-    { signal },
-  );
-
-  draftCheck?.addEventListener(
-    "change",
-    () => {
-      const doc = activeDoc();
-      if (!doc) return;
-      doc.meta.draft = draftCheck.checked;
-      markDirty();
-      updateLivePreview(true);
-    },
-    { signal },
-  );
-
-  tagInput?.addEventListener(
-    "keydown",
-    (e) => {
-      if (e.key === "Enter" || e.key === ",") {
-        e.preventDefault();
-        const val = tagInput.value.replace(/,/g, "").trim();
-        const doc = activeDoc();
-        if (!val || !doc) return;
-        if (!doc.meta.tags.includes(val)) {
-          doc.meta.tags.push(val);
-          renderTagsChips(doc);
-          markDirty();
-        }
-        tagInput.value = "";
-      }
-    },
-    { signal },
-  );
-
-  tagsChips?.addEventListener(
-    "click",
-    (e) => {
-      const rm = e.target.closest("[data-remove-tag]");
-      const doc = activeDoc();
-      if (!rm || !doc) return;
-      const idx = Number(rm.dataset.removeTag);
-      doc.meta.tags.splice(idx, 1);
-      renderTagsChips(doc);
-      markDirty();
-    },
-    { signal },
-  );
-
-  textarea?.addEventListener(
-    "input",
-    () => {
-      const doc = activeDoc();
-      if (!doc) return;
-      doc.body = textarea.value;
-      markDirty();
-      updateLivePreview();
-    },
-    { signal },
-  );
-
-  // 编辑器粘贴截图直接上传
-  textarea?.addEventListener(
-    "paste",
-    (e) => {
-      const items = [...(e.clipboardData?.items || [])];
-      const imgFiles = items
-        .filter((it) => it.kind === "file" && it.type.startsWith("image/"))
-        .map((it) => it.getAsFile())
-        .filter(Boolean);
-      if (imgFiles.length) {
-        e.preventDefault();
-        handleImageFiles(imgFiles, true);
-      }
-    },
-    { signal },
-  );
-
-  // 拖拽图片进编辑区上传
-  editorCol?.addEventListener(
-    "dragover",
-    (e) => {
+  tagInput?.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" || e.key === ",") {
       e.preventDefault();
-      editorCol.classList.add("is-dragging");
-    },
-    { signal },
-  );
-  editorCol?.addEventListener(
-    "dragleave",
-    () => editorCol.classList.remove("is-dragging"),
-    { signal },
-  );
-  editorCol?.addEventListener(
-    "drop",
-    (e) => {
-      e.preventDefault();
-      editorCol.classList.remove("is-dragging");
-      const files = [...(e.dataTransfer?.files || [])].filter((f) => f.type.startsWith("image/"));
-      if (files.length) handleImageFiles(files, true);
-    },
-    { signal },
-  );
+      const val = tagInput.value.replace(/,/g, "").trim();
+      const d = activeDoc();
+      if (!val || !d) return;
+      if (!d.meta.tags.includes(val)) {
+        d.meta.tags.push(val);
+        renderTagsChips(d);
+        markDirty();
+      }
+      tagInput.value = "";
+    }
+  }, { signal });
 
-  // 快捷格式工具栏
+  tagsChips?.addEventListener("click", (e) => {
+    const rm = e.target.closest("[data-remove-tag]");
+    const d = activeDoc();
+    if (!rm || !d) return;
+    d.meta.tags.splice(Number(rm.dataset.removeTag), 1);
+    renderTagsChips(d);
+    markDirty();
+  }, { signal });
+
+  textarea?.addEventListener("input", () => { const d = activeDoc(); if (d) { d.body = textarea.value; markDirty(); updateLivePreview(); } }, { signal });
+
+  textarea?.addEventListener("paste", (e) => {
+    const files = [...(e.clipboardData?.items || [])]
+      .filter((it) => it.kind === "file" && it.type.startsWith("image/"))
+      .map((it) => it.getAsFile())
+      .filter(Boolean);
+    if (files.length) {
+      e.preventDefault();
+      handleContentImages(files, true);
+    }
+  }, { signal });
+
+  editorCol?.addEventListener("dragover", (e) => { e.preventDefault(); editorCol.classList.add("is-dragging"); }, { signal });
+  editorCol?.addEventListener("dragleave", () => editorCol.classList.remove("is-dragging"), { signal });
+  editorCol?.addEventListener("drop", (e) => {
+    e.preventDefault();
+    editorCol.classList.remove("is-dragging");
+    const files = [...(e.dataTransfer?.files || [])].filter((f) => f.type.startsWith("image/"));
+    if (files.length) handleContentImages(files, true);
+  }, { signal });
+
   document.querySelectorAll("[data-md-cmd]").forEach((btn) => {
-    btn.addEventListener(
-      "click",
-      () => {
-        if (!textarea) return;
-        const cmd = btn.dataset.mdCmd;
-        const start = textarea.selectionStart ?? 0;
-        const end = textarea.selectionEnd ?? 0;
-        const selected = textarea.value.slice(start, end);
-
-        const wrap = (prefix, suffix = "", placeholder = "文字") => {
-          const inner = selected || placeholder;
-          textarea.setRangeText(`${prefix}${inner}${suffix}`, start, end, "select");
-          textarea.focus();
-          textarea.dispatchEvent(new Event("input"));
-        };
-
-        if (cmd === "h2") wrap("\n## ", "\n", "小节标题");
-        else if (cmd === "h3") wrap("\n### ", "\n", "三级标题");
-        else if (cmd === "bold") wrap("**", "**", "加粗文字");
-        else if (cmd === "italic") wrap("*", "*", "斜体文字");
-        else if (cmd === "code") wrap("`", "`", "code");
-        else if (cmd === "codeblock") wrap("\n```ts\n", "\n```\n", "// 代码片段");
-        else if (cmd === "quote") wrap("\n> ", "\n", "引用内容");
-        else if (cmd === "link") wrap("[", "](https://)", "链接文字");
-        else if (cmd === "card") {
-          const url = window.prompt("粘贴要独立展开为预览卡片的链接（支持 X 推文、GitHub 仓库、站内 /posts/... 或任意网页）：", "https://");
-          if (url && url !== "https://") {
-            insertAtCursor(`\n\n${url.trim()}\n\n`);
-          }
-        } else if (cmd === "image") {
-          filePicker?.click();
-        }
-      },
-      { signal },
-    );
+    btn.addEventListener("click", () => {
+      if (!textarea) return;
+      const cmd = btn.dataset.mdCmd;
+      const start = textarea.selectionStart ?? 0;
+      const end = textarea.selectionEnd ?? 0;
+      const selected = textarea.value.slice(start, end);
+      const wrap = (p, s = "", ph = "文字") => {
+        textarea.setRangeText(`${p}${selected || ph}${s}`, start, end, "select");
+        textarea.focus();
+        textarea.dispatchEvent(new Event("input"));
+      };
+      if (cmd === "h2") wrap("\n## ", "\n", "小节标题");
+      else if (cmd === "h3") wrap("\n### ", "\n", "三级标题");
+      else if (cmd === "bold") wrap("**", "**", "加粗文字");
+      else if (cmd === "italic") wrap("*", "*", "斜体文字");
+      else if (cmd === "code") wrap("`", "`", "code");
+      else if (cmd === "codeblock") wrap("\n```ts\n", "\n```\n", "// 代码片段");
+      else if (cmd === "quote") wrap("\n> ", "\n", "引用内容");
+      else if (cmd === "link") wrap("[", "](https://)", "链接文字");
+      else if (cmd === "card") {
+        const url = window.prompt("粘贴要独立展开为预览卡片的链接（X 推文、GitHub 仓库、站内 /posts/... 或任意网页）：", "https://");
+        if (url && url !== "https://") insertAtCursor(`\n\n${url.trim()}\n\n`);
+      } else if (cmd === "image") imagePicker?.click();
+    }, { signal });
   });
 
-  filePicker?.addEventListener(
-    "change",
-    () => {
-      if (filePicker.files?.length) {
-        handleImageFiles([...filePicker.files], state.section !== "media");
-        filePicker.value = "";
+  imagePicker?.addEventListener("change", () => {
+    if (imagePicker.files?.length) {
+      handleContentImages([...imagePicker.files], state.section !== "media");
+      imagePicker.value = "";
+    }
+  }, { signal });
+
+  $("[data-upload-media]")?.addEventListener("click", () => imagePicker?.click(), { signal });
+  $("[data-upload-media-video]")?.addEventListener("click", () => {
+    const tmp = document.createElement("input");
+    tmp.type = "file";
+    tmp.accept = "video/mp4,video/webm,video/quicktime";
+    tmp.onchange = async () => {
+      const f = tmp.files?.[0];
+      if (!f || !state.store) return;
+      const ext = (f.name.split(".").pop() || "mp4").toLowerCase().replace(/[^a-z0-9]/g, "");
+      const safeName = `${slugifyInput(f.name.replace(/\.[^.]+$/, ""), "video")}-${String(Date.now()).slice(-4)}.${ext}`;
+      showToast(`正在上传视频 ${safeName}…`, "busy", 0);
+      try {
+        const uploaded = await state.store.uploadAsset(f, "media", safeName);
+        localBlobMap.set(uploaded.publicUrl, uploaded.previewUrl);
+        state.media.unshift(uploaded);
+        renderRailCounts();
+        renderMediaGrid();
+        showToast(`视频已上传：${uploaded.publicUrl}`, "ok");
+      } catch (err) {
+        showToast(`上传失败：${err?.message || err}`, "error");
       }
-    },
-    { signal },
-  );
+    };
+    tmp.click();
+  }, { signal });
 
-  $("[data-upload-media]")?.addEventListener("click", () => filePicker?.click(), { signal });
+  mediaGrid?.addEventListener("click", async (e) => {
+    const btn = e.target.closest("[data-copy-md]");
+    if (!btn) return;
+    await navigator.clipboard.writeText(btn.dataset.copyMd || "");
+    showToast("已复制到剪贴板", "ok", 2000);
+  }, { signal });
 
-  mediaGrid?.addEventListener(
-    "click",
-    async (e) => {
-      const btn = e.target.closest("[data-copy-md]");
-      if (!btn) return;
-      await navigator.clipboard.writeText(btn.dataset.copyMd || "");
-      showToast("已复制 Markdown 图片语法", "ok", 2000);
-    },
-    { signal },
-  );
+  // Ctrl/Cmd + S 智能分发保存当前活跃模块
+  document.addEventListener("keydown", (e) => {
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "s") {
+      e.preventDefault();
+      if (state.section === "projects") saveProjectsData();
+      else if (state.section === "links") saveLinksData();
+      else if (state.section === "settings") saveSiteConfigData();
+      else if (["posts", "notes", "pages"].includes(state.section)) saveActiveDoc();
+    } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "b" && document.activeElement === textarea) {
+      e.preventDefault();
+      $('[data-md-cmd="bold"]')?.click();
+    }
+  }, { signal });
 
-  // 全局快捷键 Ctrl/Cmd + S 保存，Ctrl/Cmd + B 加粗
-  document.addEventListener(
-    "keydown",
-    (e) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "s") {
-        e.preventDefault();
-        saveActiveDoc();
-      } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "b" && document.activeElement === textarea) {
-        e.preventDefault();
-        $('[data-md-cmd="bold"]')?.click();
-      }
-    },
-    { signal },
-  );
+  window.addEventListener("beforeunload", (e) => {
+    if (state.docs.some((d) => d.dirty) || state.projectsDirty || state.linksDirty || state.siteDirty) {
+      e.preventDefault();
+    }
+  }, { signal });
 
-  // 离开页面未保存提醒
-  window.addEventListener(
-    "beforeunload",
-    (e) => {
-      if (state.docs.some((d) => d.dirty)) {
-        e.preventDefault();
-      }
-    },
-    { signal },
-  );
-
-  // ──── 连接与初始化加载流程 ────
+  // ──── 连接与初始化加载 ────
   async function connectWithStore(store) {
-    showToast("正在同步仓库内容…", "busy", 0);
+    showToast("正在同步全站内容与配置…", "busy", 0);
     try {
       const profile = await store.loadProfile();
-      const { docs, media } = await store.listAll();
+      const loaded = await store.listAll(seedBundle);
       state.store = store;
-      state.docs = docs;
-      state.media = media;
+      state.docs = loaded.docs;
+      state.media = loaded.media;
+      state.projects = loaded.projects;
+      state.projectsSha = loaded.projectsSha;
+      state.projectsDirty = false;
+      state.links = loaded.links;
+      state.linksSha = loaded.linksSha;
+      state.linksDirty = false;
+      state.siteConfig = loaded.siteConfig;
+      state.siteSha = loaded.siteSha;
+      state.siteDirty = false;
 
       const avatarBox = $("[data-user-avatar]");
       const nameEl = $("[data-user-name]");
@@ -1622,12 +2350,8 @@ function bootStudio() {
       if (nameEl) nameEl.textContent = profile.name;
       if (subEl) subEl.textContent = `@${profile.login}`;
       if (repoBadge) repoBadge.textContent = profile.subtitle;
-      if (avatarBox) {
-        if (profile.avatar) {
-          avatarBox.outerHTML = `<img data-user-avatar src="${esc(profile.avatar)}" alt="" width="28" height="28" />`;
-        } else {
-          avatarBox.textContent = (profile.name || "JY").slice(0, 2);
-        }
+      if (avatarBox && profile.avatar) {
+        avatarBox.outerHTML = `<img data-user-avatar src="${esc(profile.avatar)}" alt="" width="28" height="28" />`;
       }
 
       authGate.hidden = true;
@@ -1635,151 +2359,122 @@ function bootStudio() {
       const first = filteredDocs()[0];
       if (first) selectDoc(first.id);
       window.setTimeout(() => modeLens?.refresh(), 60);
-      showToast(`已连接 ${profile.subtitle}（共 ${docs.length} 篇内容）`, "ok", 2600);
+      showToast(`已同步全站数据（${loaded.docs.length} 篇文档 · ${loaded.projects.length} 个项目）`, "ok", 2600);
     } catch (err) {
       authGate.hidden = false;
       showToast(`连接失败：${err?.message || err}`, "error", 4500);
     }
   }
 
-  // 1. GitHub OAuth 弹窗一键登录
-  $("[data-login-github]")?.addEventListener(
-    "click",
-    () => {
-      const w = 620;
-      const h = 700;
-      const left = Math.round(window.screenX + (window.outerWidth - w) / 2);
-      const top = Math.round(window.screenY + (window.outerHeight - h) / 2);
-      const popup = window.open(
-        "/api/auth?provider=github&scope=repo",
-        "yoonkee_studio_oauth",
-        `width=${w},height=${h},left=${left},top=${top}`,
-      );
-      if (!popup) {
-        showToast("浏览器拦截了登录弹窗，请允许弹窗后重试", "warn");
+  $("[data-login-github]")?.addEventListener("click", () => {
+    const w = 620;
+    const h = 700;
+    const left = Math.round(window.screenX + (window.outerWidth - w) / 2);
+    const top = Math.round(window.screenY + (window.outerHeight - h) / 2);
+    const popup = window.open("/api/auth?provider=github&scope=repo", "yoonkee_studio_oauth", `width=${w},height=${h},left=${left},top=${top}`);
+    if (!popup) {
+      showToast("浏览器拦截了登录弹窗，请允许弹窗后重试", "warn");
+      return;
+    }
+    const onMsg = (event) => {
+      if (event.origin !== window.location.origin || typeof event.data !== "string") return;
+      if (event.data === "authorizing:github") {
+        popup.postMessage("authorizing:github", event.origin);
         return;
       }
-      const onMsg = (event) => {
-        if (event.origin !== window.location.origin || typeof event.data !== "string") return;
-        if (event.data === "authorizing:github") {
-          popup.postMessage("authorizing:github", event.origin);
-          return;
+      const match = /^authorization:github:(success|error):(.+)$/.exec(event.data);
+      if (!match) return;
+      window.removeEventListener("message", onMsg);
+      try {
+        const payload = JSON.parse(match[2]);
+        if (match[1] === "success" && payload.token) {
+          localStorage.setItem(TOKEN_KEY, payload.token);
+          connectWithStore(new GitHubStore(payload.token));
+        } else {
+          showToast(`GitHub 授权失败：${payload.error || "未知错误"}`, "error", 5000);
         }
-        const match = /^authorization:github:(success|error):(.+)$/.exec(event.data);
-        if (!match) return;
-        window.removeEventListener("message", onMsg);
-        try {
-          const payload = JSON.parse(match[2]);
-          if (match[1] === "success" && payload.token) {
-            localStorage.setItem(TOKEN_KEY, payload.token);
-            connectWithStore(new GitHubStore(payload.token));
-          } else {
-            showToast(`GitHub 授权失败：${payload.error || "未知错误"}`, "error", 5000);
-          }
-        } catch {
-          showToast("解析授权响应失败", "error");
-        }
-      };
-      window.addEventListener("message", onMsg, { signal });
-    },
-    { signal },
-  );
+      } catch {
+        showToast("解析授权响应失败", "error");
+      }
+    };
+    window.addEventListener("message", onMsg, { signal });
+  }, { signal });
 
-  // 2. 本地仓库目录直连（仅本地环境显示）
   const isLocalHost = location.hostname === "localhost" || location.hostname === "127.0.0.1";
   const localBtn = $("[data-login-local]");
   if (localBtn) {
     localBtn.hidden = !("showDirectoryPicker" in window) || !isLocalHost;
-    localBtn.addEventListener(
-      "click",
-      async () => {
-        try {
-          const dirHandle = await window.showDirectoryPicker({ mode: "readwrite" });
-          await connectWithStore(new LocalFolderStore(dirHandle));
-        } catch (err) {
-          if (err?.name !== "AbortError") {
-            showToast(`打开本地目录失败：${err?.message || err}`, "error");
-          }
-        }
-      },
-      { signal },
-    );
+    localBtn.addEventListener("click", async () => {
+      try {
+        const dirHandle = await window.showDirectoryPicker({ mode: "readwrite" });
+        await connectWithStore(new LocalFolderStore(dirHandle));
+      } catch (err) {
+        if (err?.name !== "AbortError") showToast(`打开本地目录失败：${err?.message || err}`, "error");
+      }
+    }, { signal });
   }
 
-  // 本地演示预览模式（仅 127.0.0.1 / localhost 显示，线上隐藏）
   const demoBtn = $("[data-login-demo]");
   if (demoBtn) {
     demoBtn.hidden = !isLocalHost;
-    demoBtn.addEventListener(
-      "click",
-      () => {
-        const rawSeed = document.getElementById("studio-local-seed")?.textContent || "[]";
-        const seedItems = JSON.parse(rawSeed);
-        const demoStore = {
-          mode: "local",
-          async loadProfile() {
-            return { name: "Jason Yan", login: "tjnujackyan", avatar: "", subtitle: "本地界面演示模式" };
-          },
-          async listAll() {
-            const docs = seedItems.map((item) => {
-              const kind = item.path.includes("/notes/") ? "notes" : "posts";
-              const raw = serializeMarkdownDoc(kind, item, item.body);
-              return buildEntryFromRaw(item.path, raw, "demo");
-            });
-            return { docs, media: [] };
-          },
-          async saveFile() {
-            return { sha: "demo" };
-          },
-          async deleteFile() {},
-          async uploadImage(file, safeName) {
-            return {
-              name: safeName,
-              path: `public/images/${safeName}`,
-              sha: "demo",
-              publicUrl: `/images/${safeName}`,
-              previewUrl: URL.createObjectURL(file),
-            };
-          },
-        };
-        connectWithStore(demoStore);
-      },
-      { signal },
-    );
+    demoBtn.addEventListener("click", () => {
+      const demoStore = {
+        mode: "local",
+        async loadProfile() {
+          return { name: "Jason Yan", login: "tjnujackyan", avatar: "", subtitle: "本地界面演示模式" };
+        },
+        async listAll(seed) {
+          const docs = (seed.docs || []).map((item) => {
+            const kind = item.path.includes("/notes/") ? "notes" : item.path.includes("/pages/") ? "pages" : "posts";
+            const raw = serializeMarkdownDoc(kind, item, item.body);
+            return buildEntryFromRaw(item.path, raw, "demo");
+          });
+          return {
+            docs,
+            media: [],
+            projects: JSON.parse(JSON.stringify(seed.projects || [])),
+            projectsSha: "demo",
+            links: JSON.parse(JSON.stringify(seed.links || [])),
+            linksSha: "demo",
+            siteConfig: JSON.parse(JSON.stringify(seed.site || {})),
+            siteSha: "demo",
+          };
+        },
+        async saveFile() { return { sha: "demo" }; },
+        async deleteFile() {},
+        async uploadAsset(file, bucket, safeName) {
+          return {
+            name: safeName,
+            bucket,
+            isVideo: /\.(mp4|webm|mov)$/i.test(safeName),
+            path: `public/${bucket}/${safeName}`,
+            sha: "demo",
+            publicUrl: `/${bucket}/${safeName}`,
+            previewUrl: URL.createObjectURL(file),
+          };
+        },
+      };
+      connectWithStore(demoStore);
+    }, { signal });
   }
 
-  // 3. 访问令牌（PAT）手动连接
-  $("[data-token-connect]")?.addEventListener(
-    "click",
-    () => {
-      const input = $("[data-token-input]");
-      const token = input?.value?.trim();
-      if (!token) return;
-      localStorage.setItem(TOKEN_KEY, token);
-      connectWithStore(new GitHubStore(token));
-    },
-    { signal },
-  );
+  $("[data-token-connect]")?.addEventListener("click", () => {
+    const token = $("[data-token-input]")?.value?.trim();
+    if (!token) return;
+    localStorage.setItem(TOKEN_KEY, token);
+    connectWithStore(new GitHubStore(token));
+  }, { signal });
 
-  // 退出连接
-  $("[data-logout]")?.addEventListener(
-    "click",
-    () => {
-      localStorage.removeItem(TOKEN_KEY);
-      state.store = null;
-      authGate.hidden = false;
-      showToast("已断开连接", "ok");
-    },
-    { signal },
-  );
+  $("[data-logout]")?.addEventListener("click", () => {
+    localStorage.removeItem(TOKEN_KEY);
+    state.store = null;
+    authGate.hidden = false;
+    showToast("已断开连接", "ok");
+  }, { signal });
 
-  // 启动时自动恢复已登录会话
   recoverExistingToken().then((savedToken) => {
-    if (savedToken) {
-      connectWithStore(new GitHubStore(savedToken));
-    } else {
-      authGate.hidden = false;
-    }
+    if (savedToken) connectWithStore(new GitHubStore(savedToken));
+    else authGate.hidden = false;
   });
 }
 

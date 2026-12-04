@@ -25,9 +25,9 @@ const notes = defineCollection({
 });
 
 const pages = defineCollection({
-  loader: glob({ pattern: "now.md", base: "./src/content/pages" }),
+  loader: glob({ pattern: "*.md", base: "./src/content/pages" }),
   schema: z.object({
-    title: z.string().default("现在"),
+    title: z.string().default("页面"),
     description: z.string(),
     updated: z.coerce.date(),
   }),

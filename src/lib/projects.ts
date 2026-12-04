@@ -6,11 +6,26 @@ export interface LiveProject extends Project {
   href: string;
 }
 
+function normalizeRepo(rawRepo: string, customUrl?: string) {
+  const clean = (rawRepo || "").trim();
+  if (/^https?:\/\/github\.com\/([^/]+\/[^/]+?)(?:\.git|\/)?$/i.test(clean)) {
+    const m = /^https?:\/\/github\.com\/([^/]+\/[^/]+?)(?:\.git|\/)?$/i.exec(clean)!;
+    return { repoSlug: m[1], href: customUrl || `https://github.com/${m[1]}`, isGithub: true };
+  }
+  if (/^https?:\/\//i.test(clean)) {
+    return { repoSlug: clean.replace(/^https?:\/\//i, ""), href: customUrl || clean, isGithub: false };
+  }
+  if (clean.includes("/")) {
+    return { repoSlug: clean, href: customUrl || `https://github.com/${clean}`, isGithub: true };
+  }
+  const slug = site.author.github ? `${site.author.github}/${clean}` : clean;
+  return { repoSlug: slug, href: customUrl || `https://github.com/${slug}`, isGithub: Boolean(site.author.github && clean) };
+}
+
 async function withStars(project: Project): Promise<LiveProject> {
-  const repoSlug = `${site.author.github}/${project.repo}`;
-  const href = `https://github.com/${repoSlug}`;
-  const live: LiveProject = { ...project, repoSlug, href, stars: project.stars };
-  if (!site.author.github) return live;
+  const { repoSlug, href, isGithub } = normalizeRepo(project.repo, project.url);
+  const live: LiveProject = { ...project, repoSlug, href, stars: project.stars ?? 0 };
+  if (!isGithub) return live;
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), 2500);
   try {

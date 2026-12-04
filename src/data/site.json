@@ -1,0 +1,41 @@
+{
+  "title": "Jason Yan",
+  "tagline": "写代码，学 AI，把过程记下来。",
+  "description": "我是一名程序员，正在从零学习 AI。这里记录 LLM 与 Agent 实验、TypeScript 与 Python 笔记，也放我在 GitHub 上做的小项目。",
+  "url": "https://yoonkee.com",
+  "lang": "zh-CN",
+  "author": {
+    "name": "Jason Yan",
+    "github": "tjnujackyan",
+    "email": "hello@example.com",
+    "initials": "JY",
+    "bio": "我是一名程序员，正在从零学习 AI。这里记录 LLM 与 Agent 实验、TypeScript 与 Python 笔记，也放我在 GitHub 上做的小项目。",
+    "location": "某个时区里的书桌"
+  },
+  "social": {
+    "github": "https://github.com/tjnujackyan",
+    "email": "mailto:hello@example.com"
+  },
+  "giscus": {
+    "repo": "tjnujackyan/yoonkee-blog",
+    "repoId": "R_kgDOWFZh9g",
+    "category": "Announcements",
+    "categoryId": "DIC_kwDOWFZh9s4DMkWC",
+    "mapping": "pathname",
+    "lang": "zh-CN"
+  },
+  "umami": {
+    "scriptUrl": "",
+    "websiteId": ""
+  },
+  "newsletter": {
+    "action": "",
+    "emailField": "email"
+  },
+  "nav": [
+    { "href": "/", "label": "首页" },
+    { "href": "/projects", "label": "项目" },
+    { "href": "/posts", "label": "文章" },
+    { "href": "/about", "label": "关于" }
+  ]
+}

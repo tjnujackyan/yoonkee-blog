@@ -968,8 +968,186 @@ body:has(.studio-auth-gate:not([hidden])) .studio-shell {
 }
 .studio-auth-gate[hidden],
 .studio-workspace [hidden],
-.studio-media-view[hidden] {
+.studio-media-view[hidden],
+.studio-panel-view[hidden] {
   display: none !important;
+}
+
+/* ──── 项目、友链与站点设置结构化表单面板 ──── */
+.studio-panel-view {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+.studio-form-split {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+}
+.studio-form-scroll {
+  overflow-y: auto;
+  padding: 20px 24px 48px;
+  border-right: 1px solid var(--stroke);
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--ink) 22%, transparent) transparent;
+}
+.studio-form-scroll.is-full {
+  border-right: 0;
+  max-width: 780px;
+  width: 100%;
+  margin-inline: auto;
+}
+.studio-card-preview-col {
+  overflow-y: auto;
+  padding: 22px 24px 48px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--ink) 22%, transparent) transparent;
+}
+
+.studio-form-section {
+  padding: 16px 18px;
+  border-radius: 18px;
+  border: 1px solid var(--stroke-strong);
+  background: color-mix(in srgb, var(--paper) 58%, transparent);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.studio-form-section + .studio-form-section {
+  margin-top: 14px;
+}
+.studio-form-section h3 {
+  font-family: var(--sans);
+  font-size: 13.5px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--ink);
+}
+.studio-field-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.studio-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.studio-field.is-full {
+  grid-column: 1 / -1;
+}
+.studio-field label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-soft);
+}
+.studio-field input[type="text"],
+.studio-field input[type="url"],
+.studio-field input[type="email"],
+.studio-field input[type="number"],
+.studio-field select,
+.studio-field textarea {
+  width: 100%;
+  box-sizing: border-box;
+  border-radius: 10px;
+  border: 1px solid var(--stroke-strong);
+  background: color-mix(in srgb, var(--paper-strong) 85%, transparent);
+  color: var(--ink);
+  font-family: var(--sans);
+  font-size: 13.5px;
+  padding: 8px 11px;
+  outline: none;
+  transition: border-color 0.18s ease;
+}
+.studio-field input:focus,
+.studio-field select:focus,
+.studio-field textarea:focus {
+  border-color: color-mix(in srgb, var(--ink) 45%, transparent);
+}
+html[data-ink="light"] .studio-field select option {
+  background: #1e2029;
+  color: #f4f2ee;
+}
+.studio-input-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.studio-input-row input {
+  flex: 1;
+}
+.studio-action-chip {
+  height: 34px;
+  padding: 0 12px;
+  border-radius: 10px;
+  border: 1px solid var(--stroke-strong);
+  background: color-mix(in srgb, var(--paper-strong) 92%, transparent);
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: none;
+}
+.studio-action-chip:hover {
+  background: var(--btn-bg);
+  color: var(--btn-fg);
+}
+.studio-hint {
+  font-size: 11.5px;
+  color: var(--ink-faint);
+  line-height: 1.45;
+}
+
+/* 列表项排序小按钮 */
+.studio-order-btns {
+  display: inline-flex;
+  gap: 2px;
+  margin-left: 4px;
+}
+.studio-order-btn {
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+  border: 0;
+  background: color-mix(in srgb, var(--ink) 7%, transparent);
+  color: var(--ink-soft);
+  font-size: 11px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+}
+.studio-order-btn:hover {
+  background: color-mix(in srgb, var(--ink) 16%, transparent);
+  color: var(--ink);
+}
+
+/* 媒体中心类型胶囊筛选 */
+.studio-media-tabs {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 16px;
+}
+.studio-media-tab {
+  height: 30px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid var(--stroke-strong);
+  background: transparent;
+  color: var(--ink-soft);
+  font-size: 12.5px;
+}
+.studio-media-tab.is-active {
+  background: var(--btn-bg);
+  color: var(--btn-fg);
+  border-color: transparent;
 }
 .studio-auth-card {
   width: min(420px, 100%);

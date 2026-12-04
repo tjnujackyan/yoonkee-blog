@@ -19,6 +19,10 @@ export async function getNowPage() {
   return getEntry("pages", "now");
 }
 
+export async function getAboutPage() {
+  return getEntry("pages", "about");
+}
+
 export function minutesFor(entry: { body?: string }) {
   return readingMinutes(entry.body ?? "");
 }
