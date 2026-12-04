@@ -16,6 +16,39 @@ const SCOPES = [
 ].join(" ");
 
 let sdkLoadPromise = null;
+let iframeGuardInstalled = false;
+
+/**
+ * Astro ClientRouter 站内跳转时会用新页面的 <body> 替换旧 document.body，
+ * 若 Spotify SDK 将隐藏音频解码 <iframe> 插在 document.body 下，切页瞬间 iframe 会被销毁导致断音且无法再播。
+ * 此守卫在 Spotify 音频 iframe 首次插入时直接将其挂载至永不销毁的 <html> (document.documentElement) 根节点下。
+ */
+function installSpotifyIframePersistenceGuard() {
+  if (iframeGuardInstalled || typeof HTMLBodyElement === "undefined") return;
+  iframeGuardInstalled = true;
+
+  const isSpotifySdkIframe = (node) =>
+    node instanceof HTMLIFrameElement &&
+    (/sdk\.scdn\.co|spotify\.com/i.test(node.src || "") || node.getAttribute("alt") === "Audio Playback Container");
+
+  const origAppend = HTMLBodyElement.prototype.appendChild;
+  HTMLBodyElement.prototype.appendChild = function patchedAppendChild(node) {
+    if (this === document.body && isSpotifySdkIframe(node)) {
+      node.style.display = "none";
+      return document.documentElement.appendChild(node);
+    }
+    return origAppend.call(this, node);
+  };
+
+  const origInsertBefore = HTMLBodyElement.prototype.insertBefore;
+  HTMLBodyElement.prototype.insertBefore = function patchedInsertBefore(node, ref) {
+    if (this === document.body && isSpotifySdkIframe(node)) {
+      node.style.display = "none";
+      return document.documentElement.appendChild(node);
+    }
+    return origInsertBefore.call(this, node, ref);
+  };
+}
 
 function randomString(length) {
   const chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~";
@@ -156,6 +189,7 @@ export function hasSpotifyTokens() {
 }
 
 function loadSpotifySdk() {
+  installSpotifyIframePersistenceGuard();
   if (window.Spotify?.Player) return Promise.resolve();
   if (sdkLoadPromise) return sdkLoadPromise;
 
@@ -168,11 +202,13 @@ function loadSpotifySdk() {
     const script = document.createElement("script");
     script.src = "https://sdk.scdn.co/spotify-player.js";
     script.async = true;
+    script.dataset.astroExec = "";
     script.onerror = () => {
       sdkLoadPromise = null;
       reject(new Error("Spotify SDK 脚本加载失败，请检查网络连接"));
     };
-    document.body.appendChild(script);
+    // 挂载于 <html> 根节点，避免随 <body> 路由交换被移除
+    document.documentElement.appendChild(script);
   });
 
   return sdkLoadPromise;

@@ -68,7 +68,9 @@ export function mountBgmPlayer() {
   const controller = new AbortController();
   const { signal } = controller;
 
-  const audio = root.querySelector("[data-bgm-audio]");
+  // 使用独立于 <body> DOM 树的常驻 Audio 单例，避免移动端浏览器在跨页交换 <body> 时暂停音频
+  const audio = window.__yoonkeeBgmAudio || (window.__yoonkeeBgmAudio = new Audio());
+  audio.preload = "metadata";
   const backdrop = root.querySelector("[data-bgm-dismiss]");
   const pop = root.querySelector("[data-bgm-pop]");
   const pill = root.querySelector("[data-bgm-pill]");
