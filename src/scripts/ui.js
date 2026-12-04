@@ -459,16 +459,19 @@ let pagefind;
 let fallback;
 
 async function ensureSearch() {
-  if (pagefind || fallback) return;
-  try {
-    const mod = await import(/* @vite-ignore */ "/pagefind/pagefind.js");
-    pagefind = mod;
-    if (typeof pagefind.init === "function") await pagefind.init();
-    return;
-  } catch {
-    /* 开发服务器没有 Pagefind 索引时走 JSON。 */
+  if (pagefind || (!import.meta.env?.DEV && fallback)) return;
+  if (!import.meta.env?.DEV) {
+    try {
+      const pfEntry = ["/pagefind", "pagefind.js"].join("/");
+      const mod = await import(/* @vite-ignore */ pfEntry);
+      pagefind = mod;
+      if (typeof pagefind.init === "function") await pagefind.init();
+      return;
+    } catch {
+      /* 开发服务器没有 Pagefind 索引时走 JSON。 */
+    }
   }
-  const response = await fetch("/search-index.json");
+  const response = await fetch(`/search-index.json${import.meta.env?.DEV ? `?_=${Date.now()}` : ""}`);
   if (response.ok) fallback = await response.json();
 }
 

@@ -349,12 +349,21 @@ export class LocalFolderStore {
       } catch {}
     }
     const media = [];
-    for (const b of ["images", "posters", "media", "avatars"]) {
+    for (const b of ["images", "posters", "media", "audio", "avatars"]) {
       try {
         const dir = await this.getDir(["public", b]);
         for await (const [name, h] of dir.entries()) {
-          if (h.kind === "file" && /\.(png|jpe?g|webp|gif|svg|avif|mp4|webm|mov)$/i.test(name)) {
-            media.push({ name, bucket: b, isVideo: /\.(mp4|webm|mov)$/i.test(name), path: `public/${b}/${name}`, sha: "local", publicUrl: `/${b}/${name}`, previewUrl: URL.createObjectURL(await h.getFile()) });
+          if (h.kind === "file" && /\.(png|jpe?g|webp|gif|svg|avif|mp4|webm|mov|mp3|m4a|aac|ogg|wav|flac|opus)$/i.test(name)) {
+            media.push({
+              name,
+              bucket: b,
+              isVideo: /\.(mp4|webm|mov)$/i.test(name),
+              isAudio: /\.(mp3|m4a|aac|ogg|wav|flac|opus)$/i.test(name),
+              path: `public/${b}/${name}`,
+              sha: "local",
+              publicUrl: `/${b}/${name}`,
+              previewUrl: URL.createObjectURL(await h.getFile()),
+            });
           }
         }
       } catch {}
@@ -381,7 +390,86 @@ export class LocalFolderStore {
   async uploadAsset(file, bucket, safeName) {
     const w = await (await (await this.getDir(["public", bucket], true)).getFileHandle(safeName, { create: true })).createWritable();
     await w.write(await file.arrayBuffer()); await w.close();
-    return { name: safeName, bucket, isVideo: /\.(mp4|webm|mov)$/i.test(safeName), path: `public/${bucket}/${safeName}`, sha: "local", publicUrl: `/${bucket}/${safeName}`, previewUrl: URL.createObjectURL(file) };
+    return { name: safeName, bucket, isVideo: /\.(mp4|webm|mov)$/i.test(safeName), isAudio: /\.(mp3|m4a|aac|ogg|wav|flac|opus)$/i.test(safeName), path: `public/${bucket}/${safeName}`, sha: "local", publicUrl: `/${bucket}/${safeName}`, previewUrl: URL.createObjectURL(file) };
+  }
+}
+
+export async function probeLocalDevServer() {
+  if (location.hostname !== "127.0.0.1" && location.hostname !== "localhost") return false;
+  try {
+    const res = await fetch(`/__local_fs/ping?_=${Date.now()}`, { cache: "no-store" });
+    if (!res.ok) return false;
+    const d = await res.json();
+    return Boolean(d?.ok);
+  } catch {
+    return false;
+  }
+}
+
+export class LocalDevServerStore {
+  constructor() {
+    this.mode = "local-hmr";
+  }
+  async loadProfile() {
+    return { name: "本地工作区 · 热重载", login: "local-dev", avatar: "" };
+  }
+  async listAll(seed) {
+    const res = await fetch(`/__local_fs/list?_=${Date.now()}`, { cache: "no-store" });
+    if (!res.ok) throw new Error("无法连接本地开发服务");
+    const d = await res.json();
+    const docs = (d.docs || []).map((i) => buildEntryFromRaw(i.path, i.raw, "local-dev"));
+    if (!docs.some((doc) => doc.path === "src/content/pages/about.md")) {
+      const ab = (seed.docs || []).find((i) => i.path === "src/content/pages/about.md");
+      if (ab) docs.push(buildEntryFromRaw(ab.path, serializeMarkdownDoc("pages", ab, ab.body), null));
+    }
+    return {
+      docs,
+      media: d.media || [],
+      projects: d.projects ?? seed.projects ?? [],
+      projectsSha: "local-dev",
+      tools: d.tools ?? seed.tools ?? [],
+      toolsSha: "local-dev",
+      music: d.music ?? seed.music ?? [],
+      musicSha: "local-dev",
+      siteConfig: d.siteConfig ?? seed.site ?? {},
+      siteSha: "local-dev",
+    };
+  }
+  async saveFile(path, rawContent) {
+    const res = await fetch("/__local_fs/save", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ path, content: rawContent }),
+    });
+    if (!res.ok) {
+      const e = await res.json().catch(() => ({}));
+      throw new Error(e.error || "写入本地文件失败");
+    }
+    return { sha: "local-dev" };
+  }
+  async deleteFile(path) {
+    const res = await fetch("/__local_fs/delete", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ path }),
+    });
+    if (!res.ok) {
+      const e = await res.json().catch(() => ({}));
+      throw new Error(e.error || "删除本地文件失败");
+    }
+  }
+  async uploadAsset(file, bucket, safeName) {
+    const res = await fetch(`/__local_fs/upload?bucket=${encodeURIComponent(bucket)}&name=${encodeURIComponent(safeName)}`, {
+      method: "POST",
+      headers: { "Content-Type": file.type || "application/octet-stream" },
+      body: await file.arrayBuffer(),
+    });
+    if (!res.ok) {
+      const e = await res.json().catch(() => ({}));
+      throw new Error(e.error || "上传本地文件失败");
+    }
+    const d = await res.json();
+    return { ...d.asset, previewUrl: URL.createObjectURL(file) };
   }
 }
 

@@ -1,5 +1,6 @@
 ---
 import musicData from "../data/music.json";
+import { site } from "../config";
 
 export interface TrackItem {
   id?: string;
@@ -10,189 +11,258 @@ export interface TrackItem {
 }
 
 const tracks = ((musicData as TrackItem[]) || []).filter((t) => Boolean(t?.src?.trim()));
+const spotifyClientId = ((site as { spotify?: { clientId?: string } }).spotify?.clientId || "").trim();
+const seedPayload = { tracks, spotifyClientId };
 ---
 
-{
-  tracks.length > 0 && (
-    <div
-      class="bgm-root"
-      id="bgm-player"
-      transition:persist="bgm-player"
-      data-bgm-root
-      data-state="idle"
-      style="--bgm-p: 0"
-    >
-      <script
-        type="application/json"
-        id="bgm-tracks-seed"
-        set:html={JSON.stringify(tracks).replace(/</g, "\\u003c")}
-      />
+<script
+  type="application/json"
+  id="bgm-tracks-seed"
+  set:html={JSON.stringify(seedPayload).replace(/</g, "\\u003c")}
+/>
 
-      <audio preload="metadata" data-bgm-audio />
+<div
+  class="bgm-root"
+  id="bgm-player"
+  transition:persist="bgm-player"
+  data-bgm-root
+  data-state="idle"
+  data-engine="local"
+  style="--bgm-p: 0"
+>
+  <audio preload="metadata" data-bgm-audio />
 
-      <!-- 展开态遮罩（手机端抽屉或桌面点击外部收起浮层） -->
-      <button
-        type="button"
-        class="bgm-backdrop"
-        data-bgm-dismiss
-        tabindex="-1"
-        aria-label="收起音乐面板"
-        hidden
-      />
+  <!-- 烟囱袅袅炊烟歌词舞台（纯艺术字体无框垂直升腾，全程鼠标点击穿透） -->
+  <div class="bgm-lyric-stage" data-bgm-lyric-stage aria-hidden="true">
+    <div class="bgm-lyric-plume" data-bgm-lyric-plume />
+  </div>
 
-      <!-- 展开控制与歌单毛玻璃浮层 -->
-      <div
-        class="bgm-pop liquid"
-        id="bgm-popover"
-        role="dialog"
-        aria-label="背景音乐控制面板"
-        data-bgm-pop
-        data-liquid
-        hidden
-      >
-        <div class="bgm-grab" data-bgm-grab aria-hidden="true" />
+  <!-- 展开态遮罩（手机端抽屉或桌面点击外部收起浮层） -->
+  <button
+    type="button"
+    class="bgm-backdrop"
+    data-bgm-dismiss
+    tabindex="-1"
+    aria-label="收起音乐面板"
+    hidden
+  />
 
-        <div class="bgm-pop-head">
-          <div class="bgm-art" data-bgm-pop-art aria-hidden="true" />
-          <div class="bgm-meta">
-            <strong data-bgm-pop-title>未选择曲目</strong>
-            <span data-bgm-pop-artist>—</span>
-          </div>
-          <button
-            type="button"
-            class="bgm-icon-btn"
-            data-bgm-mode
-            title="列表循环"
-            aria-label="切换循环模式"
-          >
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" data-mode-icon>
-              <polyline points="17 1 21 5 17 9" />
-              <path d="M3 11V9a4 4 0 0 1 4-4h14" />
-              <polyline points="7 23 3 19 7 15" />
-              <path d="M21 13v2a4 4 0 0 1-4 4H3" />
-            </svg>
-          </button>
-        </div>
+  <!-- 展开控制与歌单毛玻璃浮层 -->
+  <div
+    class="bgm-pop liquid"
+    id="bgm-popover"
+    role="dialog"
+    aria-label="背景音乐控制面板"
+    data-bgm-pop
+    data-liquid
+    hidden
+  >
+    <div class="bgm-grab" data-bgm-grab aria-hidden="true" />
 
-        <!-- 与天光滑块同款的液态凸透镜播放进度条 -->
-        <div class="bgm-seek-wrap">
-          <div class="bgm-range" data-bgm-seek-wrap style="--p: 0">
-            <input
-              type="range"
-              min="0"
-              max="1000"
-              step="1"
-              value="0"
-              aria-label="播放进度"
-              data-bgm-seek
-            />
-          </div>
-          <div class="bgm-time-row">
-            <span data-bgm-cur>00:00</span>
-            <span data-bgm-dur>00:00</span>
-          </div>
-        </div>
-
-        <!-- 播放主控与紧凑音量条 -->
-        <div class="bgm-controls-row">
-          <div class="bgm-transport">
-            <button type="button" class="bgm-icon-btn" data-bgm-prev aria-label="上一首">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                <path d="M6 6h2v12H6zm3.5 6 8.5 6V6z" />
-              </svg>
-            </button>
-            <button type="button" class="bgm-play-main" data-bgm-toggle aria-label="播放或暂停">
-              <svg class="ico-play" width="17" height="17" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                <path d="M8 5.5v13l10.5-6.5z" />
-              </svg>
-              <svg class="ico-pause" width="17" height="17" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                <path d="M6.5 5.5h3.5v13H6.5zm7.5 0h3.5v13H14z" />
-              </svg>
-            </button>
-            <button type="button" class="bgm-icon-btn" data-bgm-next aria-label="下一首">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                <path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z" />
-              </svg>
-            </button>
-          </div>
-
-          <div class="bgm-vol-group">
-            <button type="button" class="bgm-icon-btn is-sm" data-bgm-mute aria-label="静音切换">
-              <svg class="ico-vol" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
-                <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
-              </svg>
-              <svg class="ico-muted" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
-                <line x1="23" y1="9" x2="17" y2="15" />
-                <line x1="17" y1="9" x2="23" y2="15" />
-              </svg>
-            </button>
-            <input
-              type="range"
-              class="bgm-vol-slider"
-              min="0"
-              max="100"
-              step="1"
-              value="65"
-              aria-label="音量"
-              data-bgm-vol
-            />
-          </div>
-        </div>
-
-        <!-- 极简无框横线歌单 -->
-        <ol class="bgm-list" data-bgm-list aria-label="播放列表" />
+    <div class="bgm-pop-head">
+      <div class="bgm-art" data-bgm-pop-art aria-hidden="true" />
+      <div class="bgm-meta">
+        <strong data-bgm-pop-title>未选择曲目</strong>
+        <span data-bgm-pop-artist>—</span>
       </div>
-
-      <!-- 左下角三态灵动胶囊本体（idle 圆钮 / compact-orb 声波圆珠 / expanded 舒展歌名胶囊） -->
-      <div class="bgm-pill liquid" data-bgm-pill data-liquid>
-        <svg class="bgm-ring" viewBox="0 0 40 40" aria-hidden="true">
-          <circle cx="20" cy="20" r="18.5" />
-        </svg>
-
+      <div class="bgm-head-actions">
         <button
           type="button"
-          class="bgm-pill-main"
-          data-bgm-pill-main
-          aria-label="背景音乐"
-          aria-haspopup="dialog"
-          aria-expanded="false"
-          aria-controls="bgm-popover"
+          class="bgm-icon-btn bgm-lyric-btn is-active"
+          data-bgm-lyric-toggle
+          title="开关气泡歌词"
+          aria-label="开关气泡歌词"
+          aria-pressed="true"
         >
-          <span class="bgm-orb-visual">
-            <span class="bgm-orb-disc" data-bgm-pill-art aria-hidden="true" />
-            <svg class="bgm-note-glyph" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M9 18V5l12-2v13" />
-              <circle cx="6" cy="18" r="3" />
-              <circle cx="18" cy="16" r="3" />
-            </svg>
-            <span class="bgm-eq" aria-hidden="true">
-              <i /><i /><i />
-            </span>
-          </span>
-
-          <span class="bgm-pill-text">
-            <span class="bgm-pill-title" data-bgm-pill-title>播放音乐</span>
-          </span>
+          <span>词</span>
         </button>
 
         <button
           type="button"
-          class="bgm-pill-action"
-          data-bgm-pill-toggle
-          aria-label="暂停或继续播放"
+          class="bgm-icon-btn"
+          data-bgm-mode
+          title="列表循环"
+          aria-label="切换循环模式"
         >
-          <svg class="ico-play" width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" data-mode-icon>
+            <polyline points="17 1 21 5 17 9" />
+            <path d="M3 11V9a4 4 0 0 1 4-4h14" />
+            <polyline points="7 23 3 19 7 15" />
+            <path d="M21 13v2a4 4 0 0 1-4 4H3" />
+          </svg>
+        </button>
+
+        <button
+          type="button"
+          class="bgm-icon-btn bgm-sp-switch"
+          data-bgm-sp-switch
+          title="切换 Spotify 播放器"
+          aria-label="切换 Spotify 播放器"
+        >
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm4.59 14.42a.62.62 0 0 1-.86.2c-2.35-1.44-5.31-1.76-8.8-.96a.62.62 0 0 1-.28-1.22c3.82-.87 7.1-.5 9.73 1.11.3.19.39.57.21.87zm1.22-2.72a.78.78 0 0 1-1.07.26c-2.69-1.65-6.79-2.13-9.97-1.17a.78.78 0 1 1-.45-1.49c3.64-1.1 8.16-.57 11.24 1.33.36.22.48.7.25 1.07zm.11-2.84C14.7 8.95 9.38 8.77 6.3 9.71a.93.93 0 1 1-.54-1.79c3.54-1.07 9.42-.87 13.14 1.34a.93.93 0 0 1-.98 1.6z" />
+          </svg>
+        </button>
+      </div>
+    </div>
+
+    <!-- 与天光滑块同款的液态凸透镜播放进度条 -->
+    <div class="bgm-seek-wrap">
+      <div class="bgm-range" data-bgm-seek-wrap style="--p: 0">
+        <input
+          type="range"
+          min="0"
+          max="1000"
+          step="1"
+          value="0"
+          aria-label="播放进度"
+          data-bgm-seek
+        />
+      </div>
+      <div class="bgm-time-row">
+        <span data-bgm-cur>00:00</span>
+        <span data-bgm-dur>00:00</span>
+      </div>
+    </div>
+
+    <!-- 播放主控与紧凑音量条 -->
+    <div class="bgm-controls-row">
+      <div class="bgm-transport">
+        <button type="button" class="bgm-icon-btn" data-bgm-prev aria-label="上一首">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path d="M6 6h2v12H6zm3.5 6 8.5 6V6z" />
+          </svg>
+        </button>
+        <button type="button" class="bgm-play-main" data-bgm-toggle aria-label="播放或暂停">
+          <svg class="ico-play" width="17" height="17" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
             <path d="M8 5.5v13l10.5-6.5z" />
           </svg>
-          <svg class="ico-pause" width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+          <svg class="ico-pause" width="17" height="17" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
             <path d="M6.5 5.5h3.5v13H6.5zm7.5 0h3.5v13H14z" />
           </svg>
         </button>
+        <button type="button" class="bgm-icon-btn" data-bgm-next aria-label="下一首">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z" />
+          </svg>
+        </button>
+      </div>
 
-        <span class="bgm-pill-line" aria-hidden="true" />
+      <div class="bgm-vol-group">
+        <button type="button" class="bgm-icon-btn is-sm" data-bgm-mute aria-label="静音切换">
+          <svg class="ico-vol" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+            <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
+          </svg>
+          <svg class="ico-muted" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+            <line x1="23" y1="9" x2="17" y2="15" />
+            <line x1="17" y1="9" x2="23" y2="15" />
+          </svg>
+        </button>
+        <input
+          type="range"
+          class="bgm-vol-slider"
+          min="0"
+          max="100"
+          step="1"
+          value="65"
+          aria-label="音量"
+          data-bgm-vol
+        />
       </div>
     </div>
-  )
-}
+
+    <!-- 本地极简无框横线歌单 -->
+    <ol class="bgm-list" data-bgm-list aria-label="本地播放列表" />
+
+    <!-- Spotify PKCE 登录与曲库搜索面板（与本地歌单原地无缝切换） -->
+    <div class="bgm-sp-pane" data-bgm-sp-pane hidden>
+      <!-- 未授权引导态 -->
+      <div class="bgm-sp-guest" data-sp-guest>
+        <p class="bgm-sp-hint" data-sp-hint>连接 Spotify Premium 账号，即可在站内搜索曲库并跨页续播。</p>
+        <input
+          type="text"
+          class="bgm-sp-cid-input"
+          data-sp-cid-input
+          placeholder="填入 Spotify Client ID（也可在后台配置）"
+          autocomplete="off"
+          spellcheck="false"
+        />
+        <div class="bgm-sp-guest-foot">
+          <button type="button" class="bgm-sp-connect-btn" data-sp-login>登录 Spotify</button>
+          <button type="button" class="bgm-sp-back-link" data-sp-back-local>返回本地歌单</button>
+        </div>
+      </div>
+
+      <!-- 已授权搜索与最近播放列表态 -->
+      <div class="bgm-sp-authed" data-sp-authed hidden>
+        <div class="bgm-sp-search-row">
+          <svg width="13.5" height="13.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="11" cy="11" r="8" />
+            <line x1="21" y1="21" x2="16.65" y2="16.65" />
+          </svg>
+          <input
+            type="search"
+            class="bgm-sp-search-input"
+            data-sp-search
+            placeholder="搜索 Spotify 歌曲或歌手…"
+            autocomplete="off"
+          />
+          <button type="button" class="bgm-sp-logout" data-sp-logout title="退出 Spotify 连接">断开</button>
+        </div>
+        <div class="bgm-sp-status" data-sp-status hidden />
+        <ol class="bgm-list bgm-sp-list" data-sp-list aria-label="Spotify 曲目" />
+      </div>
+    </div>
+  </div>
+
+  <!-- 左下角三态灵动胶囊本体（idle 圆钮 / compact-orb 声波圆珠 / expanded 舒展歌名胶囊） -->
+  <div class="bgm-pill liquid" data-bgm-pill data-liquid>
+    <svg class="bgm-ring" viewBox="0 0 40 40" aria-hidden="true">
+      <circle cx="20" cy="20" r="18.5" />
+    </svg>
+
+    <button
+      type="button"
+      class="bgm-pill-main"
+      data-bgm-pill-main
+      aria-label="背景音乐"
+      aria-haspopup="dialog"
+      aria-expanded="false"
+      aria-controls="bgm-popover"
+    >
+      <span class="bgm-orb-visual">
+        <span class="bgm-orb-disc" data-bgm-pill-art aria-hidden="true" />
+        <svg class="bgm-note-glyph" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M9 18V5l12-2v13" />
+          <circle cx="6" cy="18" r="3" />
+          <circle cx="18" cy="16" r="3" />
+        </svg>
+        <span class="bgm-eq" aria-hidden="true">
+          <i /><i /><i />
+        </span>
+      </span>
+
+      <span class="bgm-pill-text">
+        <span class="bgm-pill-title" data-bgm-pill-title>播放音乐</span>
+      </span>
+    </button>
+
+    <button
+      type="button"
+      class="bgm-pill-action"
+      data-bgm-pill-toggle
+      aria-label="暂停或继续播放"
+    >
+      <svg class="ico-play" width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+        <path d="M8 5.5v13l10.5-6.5z" />
+      </svg>
+      <svg class="ico-pause" width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+        <path d="M6.5 5.5h3.5v13H6.5zm7.5 0h3.5v13H14z" />
+      </svg>
+    </button>
+
+    <span class="bgm-pill-line" aria-hidden="true" />
+  </div>
+</div>

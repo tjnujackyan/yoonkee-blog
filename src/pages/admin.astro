@@ -150,9 +150,10 @@ const localSeedBundle = {
         <span class="n-ws-icon" style="width:32px;height:32px;font-size:13px;border-radius:6px">{site.author.initials}</span>
         <h1>登录 {site.title} 的工作区</h1>
         <p>连接 GitHub 仓库后，即可管理博客文章、项目与演示视频、关于页及站点设置。</p>
+        <button type="button" class="n-auth-btn is-solid" data-login-dev hidden>直连本地项目（实时热重载）</button>
         <button type="button" class="n-auth-btn is-solid" data-login-github>使用 GitHub 账号继续</button>
         <button type="button" class="n-auth-btn" data-login-local hidden>打开本地仓库文件夹</button>
-        <button type="button" class="n-auth-btn" data-login-demo hidden>本地预览工作区界面</button>
+        <button type="button" class="n-auth-btn" data-login-demo hidden>纯前端沙盒演示（不写文件）</button>
         <details style="margin-top:6px;font-size:12.5px;color:var(--n-muted)">
           <summary style="cursor:pointer">使用个人访问令牌 (PAT) 登录</summary>
           <div style="display:flex;gap:6px;margin-top:8px">

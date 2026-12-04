@@ -70,6 +70,14 @@ const umamiOn = Boolean(site.umami.scriptUrl && site.umami.websiteId);
     <link rel="alternate" type="application/rss+xml" title={`${site.title} RSS`} href={new URL("/rss.xml", site.url).href} />
     <link rel="alternate" type="application/feed+json" title={`${site.title} JSON Feed`} href={new URL("/feed.json", site.url).href} />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=LXGW+WenKai+TC:wght@400;700&family=Ma+Shan+Zheng&display=swap"
+      media="print"
+      onload="this.media='all'"
+    />
     <script is:inline set:html={skySource}></script>
     {jsonLd && <script type="application/ld+json" set:html={JSON.stringify(jsonLd)} />}
     {

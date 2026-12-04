@@ -85,6 +85,9 @@
     "scriptUrl": "",
     "websiteId": ""
   },
+  "spotify": {
+    "clientId": "5cc4d28f6b3d4c1fb7faa2091fb56fc4"
+  },
   "newsletter": {
     "action": "",
     "emailField": "email"

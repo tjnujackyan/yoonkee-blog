@@ -4,6 +4,8 @@ import sitemap from "@astrojs/sitemap";
 import { satteri } from "@astrojs/markdown-satteri";
 import { site } from "./src/config";
 import { lineNumberTransformer, mediaPlugin } from "./src/lib/markdown";
+// @ts-expect-error 本地开发桥接脚本为纯 ESM 模块
+import { localDevStudioPlugin } from "./scripts/astro-dev-bridge.mjs";
 
 export default defineConfig({
   site: site.url,
@@ -46,5 +48,8 @@ export default defineConfig({
   server: {
     host: "127.0.0.1",
     port: 43123,
+  },
+  vite: {
+    plugins: [localDevStudioPlugin()],
   },
 });

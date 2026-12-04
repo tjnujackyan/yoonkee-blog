@@ -6,10 +6,12 @@ import {
   REPO_OWNER,
   TOKEN_KEY,
   GitHubStore,
+  LocalDevServerStore,
   LocalFolderStore,
   buildEntryFromRaw,
   esc,
   measureVideoDuration,
+  probeLocalDevServer,
   recoverExistingToken,
   renderMarkdownPreview,
   serializeMarkdownDoc,
@@ -71,14 +73,16 @@ function bootNotionAdmin() {
   } catch {}
 
   const localBlobMap = new Map();
+  let savedUi = {};
+  try { savedUi = JSON.parse(sessionStorage.getItem("yoonkee.notion.ui") || "{}"); } catch {}
 
   const state = {
     store: null,
-    section: "posts",
-    subTab: "all",
+    section: SECTION_NAMES[savedUi.section] ? savedUi.section : "posts",
+    subTab: savedUi.subTab || "all",
     search: "",
-    openDocId: null, // 打开单篇 Markdown 文档时非空
-    openProjIdx: null, // 打开单个项目详情页时非空
+    openDocId: savedUi.openDocId || null, // 打开单篇 Markdown 文档时非空
+    openProjIdx: typeof savedUi.openProjIdx === "number" ? savedUi.openProjIdx : null, // 打开单个项目详情页时非空
     splitPreview: false,
     docs: [],
     projects: [],
@@ -213,6 +217,12 @@ function bootNotionAdmin() {
 
   // ──── 主画布视图路由渲染 ────
   function renderCanvas() {
+    try {
+      sessionStorage.setItem(
+        "yoonkee.notion.ui",
+        JSON.stringify({ section: state.section, subTab: state.subTab, openDocId: state.openDocId, openProjIdx: state.openProjIdx }),
+      );
+    } catch {}
     updateSidebarCounts();
     syncTopbar();
 
@@ -632,15 +642,25 @@ function bootNotionAdmin() {
 
   // 4.6 背景音乐歌单与音源上传管理视图
   function renderMusicDatabase() {
+    const spClientId = getByPath(state.siteConfig, "spotify.clientId");
     canvas.innerHTML = `<div class="n-page-wrap">
       <div class="n-db-header">
         <div class="n-db-head-copy">
           <h1 class="n-db-title">背景音乐</h1>
-          <p style="margin:4px 0 0;font-size:13.5px;color:var(--n-muted)">支持直接批量上传 .mp3 / .m4a / .ogg / .flac 音频文件或填写外链；若清空列表并保存，前台播放器会自动隐藏。</p>
+          <p style="margin:4px 0 0;font-size:13.5px;color:var(--n-muted)">默认向所有访客播放下方本地歌单；填写 Spotify Client ID 后，点击前台播放器右上角 Spotify 图标即可使用 PKCE 登录 Spotify Premium 搜索与播放。</p>
         </div>
         <div style="display:flex;gap:8px;margin-top:6px;flex:none">
           <button type="button" class="n-ghost-btn" style="border:1px solid var(--n-border-strong)" data-create-music-link>添加外链</button>
           <button type="button" class="n-primary-btn" data-upload-music>上传音频文件</button>
+        </div>
+      </div>
+      <div class="n-props" style="margin:0 0 14px;padding:6px 0 10px">
+        <div class="n-prop-row">
+          <div class="n-prop-key">Spotify ID</div>
+          <div class="n-prop-val" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+            <input type="text" style="max-width:300px;font-family:var(--mono)" data-sf="spotify.clientId" value="${esc(spClientId)}" placeholder="粘贴 Spotify Dashboard 的 Client ID…" />
+            <span style="font-size:12px;color:var(--n-faint)">Redirect URIs 填：<code style="font-family:var(--mono)">http://127.0.0.1:43123/</code> 与 <code style="font-family:var(--mono)">https://yoonkee.com/</code></span>
+          </div>
         </div>
       </div>
       <table class="n-table">
@@ -803,6 +823,7 @@ function bootNotionAdmin() {
           ["Giscus CatID", "giscus.categoryId", "text"],
           ["Umami 脚本", "umami.scriptUrl", "url"],
           ["Umami ID", "umami.websiteId", "text"],
+          ["Spotify ID", "spotify.clientId", "text"],
         ],
       },
     ];
@@ -895,7 +916,7 @@ function bootNotionAdmin() {
       }
       state.saving = false;
       syncTopbar();
-      toast("已保存并同步至仓库", "ok");
+      toast(state.store?.mode === "local-hmr" ? "已写入本地磁盘（前台已实时热更新）" : "已保存并同步至仓库", "ok");
     } catch (err) {
       state.saving = false;
       syncTopbar();
@@ -1392,11 +1413,17 @@ function bootNotionAdmin() {
   }, { signal });
 
   const isLocal = location.hostname === "localhost" || location.hostname === "127.0.0.1";
+  const devBtn = $("[data-login-dev]");
+  const ghBtn = $("[data-login-github]");
+
   const localBtn = $("[data-login-local]");
   if (localBtn) {
     localBtn.hidden = !isLocal || !("showDirectoryPicker" in window);
     localBtn.addEventListener("click", async () => {
-      try { connect(new LocalFolderStore(await window.showDirectoryPicker({ mode: "readwrite" }))); } catch {}
+      try {
+        sessionStorage.removeItem("yoonkee.notion.manual_logout");
+        connect(new LocalFolderStore(await window.showDirectoryPicker({ mode: "readwrite" })));
+      } catch {}
     }, { signal });
   }
 
@@ -1404,9 +1431,10 @@ function bootNotionAdmin() {
   if (demoBtn) {
     demoBtn.hidden = !isLocal;
     demoBtn.addEventListener("click", () => {
+      sessionStorage.removeItem("yoonkee.notion.manual_logout");
       connect({
-        mode: "local",
-        async loadProfile() { return { name: "Jason Yan", login: "local", avatar: "" }; },
+        mode: "demo",
+        async loadProfile() { return { name: "沙盒演示（不写磁盘）", login: "demo", avatar: "" }; },
         async listAll(seed) {
           return {
             docs: (seed.docs || []).map((i) => buildEntryFromRaw(i.path, serializeMarkdownDoc(i.path.includes("/notes/") ? "notes" : i.path.includes("/pages/") ? "pages" : "posts", i, i.body), "demo")),
@@ -1426,14 +1454,43 @@ function bootNotionAdmin() {
 
   $("[data-token-connect]")?.addEventListener("click", () => {
     const tk = $("[data-token-input]")?.value?.trim();
-    if (tk) { localStorage.setItem(TOKEN_KEY, tk); connect(new GitHubStore(tk)); }
+    if (tk) {
+      sessionStorage.setItem("yoonkee.notion.prefer_github", "1");
+      sessionStorage.removeItem("yoonkee.notion.manual_logout");
+      localStorage.setItem(TOKEN_KEY, tk);
+      connect(new GitHubStore(tk));
+    }
   }, { signal });
 
   $("[data-logout]")?.addEventListener("click", () => {
-    localStorage.removeItem(TOKEN_KEY); state.store = null; authGate.hidden = false;
+    localStorage.removeItem(TOKEN_KEY);
+    sessionStorage.removeItem("yoonkee.notion.prefer_github");
+    sessionStorage.setItem("yoonkee.notion.manual_logout", "1");
+    state.store = null;
+    authGate.hidden = false;
   }, { signal });
 
-  recoverExistingToken().then((tk) => { if (tk) connect(new GitHubStore(tk)); else authGate.hidden = false; });
+  (async () => {
+    const hasHmrBridge = await probeLocalDevServer();
+    if (devBtn && hasHmrBridge) {
+      devBtn.hidden = false;
+      ghBtn?.classList.remove("is-solid");
+      devBtn.addEventListener("click", () => {
+        sessionStorage.removeItem("yoonkee.notion.prefer_github");
+        sessionStorage.removeItem("yoonkee.notion.manual_logout");
+        connect(new LocalDevServerStore());
+      }, { signal });
+    }
+    const manualLogout = sessionStorage.getItem("yoonkee.notion.manual_logout") === "1";
+    const preferGh = sessionStorage.getItem("yoonkee.notion.prefer_github") === "1";
+    if (hasHmrBridge && !preferGh && !manualLogout) {
+      connect(new LocalDevServerStore());
+      return;
+    }
+    const tk = !manualLogout ? await recoverExistingToken() : null;
+    if (tk) connect(new GitHubStore(tk));
+    else authGate.hidden = false;
+  })();
 }
 
 bootNotionAdmin();
