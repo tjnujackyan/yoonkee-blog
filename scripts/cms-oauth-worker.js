@@ -20,6 +20,69 @@ function parseCookies(header) {
   return out;
 }
 
+function fetchJsonWithTimeout(targetUrl, timeoutMs = 4500, headers = {}) {
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), timeoutMs);
+  return fetch(targetUrl, {
+    signal: ctl.signal,
+    headers: {
+      Accept: "application/json",
+      "User-Agent": "Yoonkee-Blog-IP-Check/1.0",
+      ...headers,
+    },
+  })
+    .then((r) => (r.ok ? r.json() : null))
+    .catch(() => null)
+    .finally(() => clearTimeout(timer));
+}
+
+function isValidIpQuery(raw) {
+  if (!raw || raw.length > 45) return false;
+  const v4 = /^(?:\d{1,3}\.){3}\d{1,3}$/;
+  const v6 = /^[0-9a-fA-F:]+$/;
+  return v4.test(raw) || (raw.includes(":") && v6.test(raw));
+}
+
+function parseRipeWhois(whoisJson) {
+  const groups = whoisJson?.data?.records;
+  if (!Array.isArray(groups)) return null;
+  const flat = {};
+  let orgCountry = "";
+  let netRegDate = "";
+  for (const grp of groups) {
+    if (!Array.isArray(grp)) continue;
+    const map = {};
+    for (const item of grp) {
+      if (item?.key && item?.value && !map[item.key]) map[item.key] = String(item.value).trim();
+    }
+    if (map.CIDR && !flat.cidr) {
+      const parts = map.CIDR.split(",").map((s) => s.trim()).filter(Boolean);
+      flat.cidr = parts[0] || "";
+      flat.allCidrs = parts;
+    }
+    if (map.inetnum && !flat.inetnum) flat.inetnum = map.inetnum;
+    if (map.NetName && !flat.netName) flat.netName = map.NetName;
+    if (map.netname && !flat.netName) flat.netName = map.netname;
+    if (map.Organization && !flat.org) flat.org = map.Organization.replace(/&amp;/g, "&").replace(/\s*\([^)]*\)\s*$/, "");
+    if (map.OrgName && !flat.orgName) flat.orgName = map.OrgName.replace(/&amp;/g, "&");
+    if (map.descr && !flat.descr) flat.descr = map.descr.replace(/&amp;/g, "&");
+    if (map.Country && !orgCountry) orgCountry = map.Country.toUpperCase();
+    if (map.country && !flat.netCountry) flat.netCountry = map.country.toUpperCase();
+    if ((map.CIDR || map.NetRange || map.inetnum) && (map.RegDate || map.created) && !netRegDate) {
+      netRegDate = (map.RegDate || map.created).slice(0, 10);
+    }
+  }
+  const rir = (whoisJson?.data?.authorities?.[0] || "").toUpperCase();
+  return {
+    cidr: flat.cidr || flat.inetnum || "",
+    netName: flat.netName || "",
+    org: flat.orgName || flat.org || flat.descr || "",
+    country: flat.netCountry || orgCountry || "",
+    regDate: netRegDate,
+    rir,
+  };
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -144,7 +207,89 @@ export default {
       });
     }
 
-    // 4. 其余未命中静态文件的路径交回 Assets 层（按 not_found_handling 返回 404.html）
+    // 4. 多源实时 IP 纯净度与归属穿透聚合网关（主源 ipforai.cc/json + RIPEstat WHOIS/BGP + PeeringDB + ip-api + ipapi.is）
+    if (url.pathname === "/api/ip-intel") {
+      const customIp = (url.searchParams.get("ip") || "").trim();
+      const cfIp = (request.headers.get("CF-Connecting-IP") || "").trim();
+      const targetIp = isValidIpQuery(customIp) ? customIp : isValidIpQuery(cfIp) ? cfIp : "";
+      const isSelf = !customIp || customIp === cfIp;
+
+      const t0 = Date.now();
+      const ipQuerySuffix = targetIp ? `?ip=${encodeURIComponent(targetIp)}` : "";
+      const knownAsn = isSelf && request.cf?.asn ? Number(request.cf.asn) : 0;
+
+      const [ipforai, ipapiCom, ipapiIs, ripeWhois, ripePrefix, earlyPdb, earlyAsnWhois] = await Promise.all([
+        fetchJsonWithTimeout(`https://ipforai.cc/json${ipQuerySuffix}`, 3600),
+        fetchJsonWithTimeout(`http://ip-api.com/json/${encodeURIComponent(targetIp)}?fields=66846719&lang=zh-CN`, 2800),
+        fetchJsonWithTimeout(`https://api.ipapi.is/${targetIp ? `?q=${encodeURIComponent(targetIp)}` : ""}`, 2800),
+        targetIp ? fetchJsonWithTimeout(`https://stat.ripe.net/data/whois/data.json?resource=${encodeURIComponent(targetIp)}`, 3200) : Promise.resolve(null),
+        targetIp ? fetchJsonWithTimeout(`https://stat.ripe.net/data/prefix-overview/data.json?resource=${encodeURIComponent(targetIp)}`, 2800) : Promise.resolve(null),
+        knownAsn ? fetchJsonWithTimeout(`https://www.peeringdb.com/api/net?asn=${knownAsn}`, 2600) : Promise.resolve(null),
+        knownAsn ? fetchJsonWithTimeout(`https://stat.ripe.net/data/whois/data.json?resource=AS${knownAsn}`, 2800) : Promise.resolve(null),
+      ]);
+
+      const primary = ipforai?.ipv4 || ipforai?.ipv6 || null;
+      const asnNum =
+        primary?.asn ||
+        (typeof ipapiCom?.as === "string" && /^AS(\d+)/i.test(ipapiCom.as) ? Number(RegExp.$1) : 0) ||
+        (typeof ipapiIs?.asn === "string" && /^AS(\d+)/i.test(ipapiIs.asn) ? Number(RegExp.$1) : 0) ||
+        knownAsn;
+
+      const resolvedIp = primary?.ip || ipapiCom?.query || ipapiIs?.ip || targetIp || "";
+      const [peeringRes, lateWhois, latePrefix, asnWhois] = await Promise.all([
+        earlyPdb ? Promise.resolve(earlyPdb) : asnNum ? fetchJsonWithTimeout(`https://www.peeringdb.com/api/net?asn=${asnNum}`, 2400) : Promise.resolve(null),
+        ripeWhois ? Promise.resolve(ripeWhois) : resolvedIp ? fetchJsonWithTimeout(`https://stat.ripe.net/data/whois/data.json?resource=${encodeURIComponent(resolvedIp)}`, 2800) : Promise.resolve(null),
+        ripePrefix ? Promise.resolve(ripePrefix) : resolvedIp ? fetchJsonWithTimeout(`https://stat.ripe.net/data/prefix-overview/data.json?resource=${encodeURIComponent(resolvedIp)}`, 2400) : Promise.resolve(null),
+        earlyAsnWhois ? Promise.resolve(earlyAsnWhois) : asnNum ? fetchJsonWithTimeout(`https://stat.ripe.net/data/whois/data.json?resource=AS${asnNum}`, 2400) : Promise.resolve(null),
+      ]);
+
+      const whoisInfo = parseRipeWhois(lateWhois);
+      const asnWhoisInfo = parseRipeWhois(asnWhois);
+      const pdb = peeringRes?.data?.[0] || null;
+      const bgpPrefix = latePrefix?.data?.resource || "";
+      const cfMeta = isSelf && request.cf
+        ? {
+            colo: request.cf.colo || "",
+            httpProtocol: request.cf.httpProtocol || "",
+            tlsVersion: request.cf.tlsVersion || "",
+            country: request.cf.country || "",
+          }
+        : null;
+
+      const payload = {
+        ok: Boolean(resolvedIp),
+        elapsedMs: Date.now() - t0,
+        queriedIp: resolvedIp,
+        isSelf,
+        edge: cfMeta,
+        ipforai,
+        geo: ipapiCom?.status === "success" ? ipapiCom : null,
+        ipapiIs: ipapiIs?.ip ? ipapiIs : null,
+        whois: whoisInfo,
+        asnCountry: asnWhoisInfo?.country || whoisInfo?.country || "",
+        bgpPrefix,
+        peering: pdb
+          ? {
+              name: pdb.name || "",
+              infoType: pdb.info_type || "",
+              infoRatio: pdb.info_ratio || "",
+              infoScope: pdb.info_scope || "",
+              infoTraffic: pdb.info_traffic || "",
+              website: pdb.website || "",
+            }
+          : null,
+      };
+
+      return new Response(JSON.stringify(payload), {
+        headers: {
+          "Content-Type": "application/json; charset=utf-8",
+          "Cache-Control": "private, no-store",
+          "Access-Control-Allow-Origin": url.origin,
+        },
+      });
+    }
+
+    // 5. 其余未命中静态文件的路径交回 Assets 层（按 not_found_handling 返回 404.html）
     if (env.ASSETS) {
       return env.ASSETS.fetch(request);
     }

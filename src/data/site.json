@@ -44,6 +44,14 @@
     "tags": {
       "title": "标签",
       "lead": "标签比分类碎。一篇文章可以同时是 TypeScript 和 Agent。"
+    },
+    "tools": {
+      "title": "工具箱",
+      "lead": "平时顺手写的小工具，打开就能用。"
+    },
+    "ip": {
+      "title": "IP 检测",
+      "lead": "看看当前网络出口的归属、纯净度，以及在 AI 网关眼里的样子。"
     }
   },
   "categories": {
@@ -85,6 +93,7 @@
     { "href": "/", "label": "首页" },
     { "href": "/projects", "label": "项目" },
     { "href": "/posts", "label": "文章" },
+    { "href": "/tools", "label": "工具" },
     { "href": "/about", "label": "关于" }
   ]
 }

@@ -20,6 +20,7 @@ import {
 const SECTION_NAMES = {
   posts: "文章",
   projects: "项目展示",
+  tools: "工具箱",
   about: "关于页面",
   media: "媒体与视频",
   settings: "站点设置",
@@ -82,9 +83,9 @@ function bootNotionAdmin() {
     projects: [],
     projectsSha: null,
     projectsDirty: false,
-    links: [],
-    linksSha: null,
-    linksDirty: false,
+    tools: [],
+    toolsSha: null,
+    toolsDirty: false,
     siteConfig: {},
     siteSha: null,
     siteDirty: false,
@@ -143,6 +144,7 @@ function bootNotionAdmin() {
     const setC = (k, n) => { const el = $(`[data-cnt="${k}"]`); if (el) el.textContent = String(n); };
     setC("posts", state.docs.filter((d) => d.kind === "posts").length);
     setC("projects", state.projects.length);
+    setC("tools", state.tools.length);
     setC("media", state.media.length);
     document.querySelectorAll("[data-nav]").forEach((b) => b.classList.toggle("is-active", b.dataset.nav === state.section));
   }
@@ -184,7 +186,8 @@ function bootNotionAdmin() {
       saveBtn.disabled = state.saving;
     } else {
       const hasProjDirty = state.section === "projects" && state.projectsDirty;
-      const hasDirty = hasProjDirty || state.siteDirty;
+      const hasToolsDirty = state.section === "tools" && state.toolsDirty;
+      const hasDirty = hasProjDirty || hasToolsDirty || state.siteDirty;
       crumbSep.hidden = true;
       crumbLeaf.hidden = true;
       syncLabel.textContent = hasDirty ? "未保存修改" : "已同步";
@@ -220,6 +223,8 @@ function bootNotionAdmin() {
       renderDocsDatabase();
     } else if (state.section === "projects") {
       renderProjectsDatabase();
+    } else if (state.section === "tools") {
+      renderToolsDatabase();
     } else if (state.section === "media") {
       renderMediaDatabase();
     } else if (state.section === "settings") {
@@ -572,6 +577,49 @@ function bootNotionAdmin() {
     </div>`;
   }
 
+  // 4.5 工具箱卡片管理视图
+  function renderToolsDatabase() {
+    const toolsTitle = getByPath(state.siteConfig, "pages.tools.title") || "工具箱";
+    const toolsLead = getByPath(state.siteConfig, "pages.tools.lead");
+    canvas.innerHTML = `<div class="n-page-wrap">
+      <div class="n-db-header">
+        <div class="n-db-head-copy">
+          <input type="text" class="n-db-title-input" data-sf="pages.tools.title" value="${esc(toolsTitle)}" placeholder="工具箱页面标题…" />
+          <textarea rows="1" class="n-db-lead-input" data-sf="pages.tools.lead" placeholder="点击编辑 /tools 页面顶部副标题导语…">${esc(toolsLead)}</textarea>
+        </div>
+        <button type="button" class="n-primary-btn" style="margin-top:6px;flex:none" data-create-tool>添加工具卡片</button>
+      </div>
+      <table class="n-table">
+        <thead>
+          <tr>
+            <th style="width:160px">工具名称</th>
+            <th style="width:130px">分类标签</th>
+            <th style="width:150px">跳转路径</th>
+            <th>一句话说明</th>
+            <th style="width:46px"></th>
+          </tr>
+        </thead>
+        <tbody>
+          ${state.tools
+            .map(
+              (item, idx) => `<tr>
+                <td><input class="n-inline-input" data-tf="${idx}:name" value="${esc(item.name || "")}" /></td>
+                <td><input class="n-inline-input" data-tf="${idx}:category" value="${esc(item.category || "")}" /></td>
+                <td><input class="n-inline-input" style="font-family:var(--mono)" data-tf="${idx}:href" value="${esc(item.href || "")}" /></td>
+                <td><input class="n-inline-input" data-tf="${idx}:description" value="${esc(item.description || "")}" /></td>
+                <td><button type="button" class="n-ghost-btn is-danger" style="padding:0 6px;height:24px" data-rm-tool="${idx}">×</button></td>
+              </tr>`,
+            )
+            .join("")}
+        </tbody>
+      </table>
+    </div>`;
+    canvas.querySelectorAll(".n-db-lead-input").forEach((el) => {
+      el.style.height = "auto";
+      el.style.height = `${el.scrollHeight}px`;
+    });
+  }
+
   // 5. 媒体与视频平铺视图
   function renderMediaDatabase() {
     const list = state.subTab === "all" ? state.media : state.media.filter((m) => m.bucket === state.subTab);
@@ -650,6 +698,10 @@ function bootNotionAdmin() {
           ["分类页导语", "pages.categories.lead", "text"],
           ["标签页标题", "pages.tags.title", "text"],
           ["标签页导语", "pages.tags.lead", "text"],
+          ["工具箱标题", "pages.tools.title", "text"],
+          ["工具箱导语", "pages.tools.lead", "text"],
+          ["IP 检测标题", "pages.ip.title", "text"],
+          ["IP 检测导语", "pages.ip.lead", "text"],
         ],
       },
       {
@@ -742,6 +794,10 @@ function bootNotionAdmin() {
           }));
           const res = await state.store.saveFile("src/data/projects.json", `${JSON.stringify(clean, null, 2)}\n`, state.projectsSha, "content(projects): 更新项目列表");
           state.projectsSha = res.sha || state.projectsSha; state.projectsDirty = false;
+        }
+        if (state.section === "tools" && state.toolsDirty) {
+          const res = await state.store.saveFile("src/data/tools.json", `${JSON.stringify(state.tools, null, 2)}\n`, state.toolsSha, "content(tools): 更新工具箱列表");
+          state.toolsSha = res.sha || state.toolsSha; state.toolsDirty = false;
         }
         if (state.siteDirty || state.section === "settings") {
           const res = await state.store.saveFile("src/data/site.json", `${JSON.stringify(state.siteConfig, null, 2)}\n`, state.siteSha, "config: 更新站点文案与设置");
@@ -903,29 +959,15 @@ function bootNotionAdmin() {
       return;
     }
 
-    if (t.closest("[data-create-link]")) {
-      state.links.push({ name: "新友链", url: "https://", avatar: "/avatars/bei.svg", description: "" });
-      state.linksDirty = true;
+    if (t.closest("[data-create-tool]")) {
+      state.tools.push({ slug: `tool-${Date.now().toString().slice(-4)}`, href: "/tools/", name: "新工具", subtitle: "", badge: "实用工具", status: "实时在线", icon: "tool", description: "", tags: [] });
+      state.toolsDirty = true;
       renderCanvas();
       return;
     }
 
-    const rmLink = t.closest("[data-rm-link]");
-    if (rmLink) { state.links.splice(Number(rmLink.dataset.rmLink), 1); state.linksDirty = true; renderCanvas(); return; }
-
-    const favBtn = t.closest("[data-link-favicon]");
-    if (favBtn) {
-      const l = state.links[Number(favBtn.dataset.linkFavicon)];
-      try { l.avatar = `https://www.google.com/s2/favicons?domain=${encodeURIComponent(new URL(l.url).hostname)}&sz=128`; state.linksDirty = true; renderCanvas(); } catch { toast("请先填好网址", "warn"); }
-      return;
-    }
-
-    const avBtn = t.closest("[data-link-avatar]");
-    if (avBtn) {
-      const idx = Number(avBtn.dataset.linkAvatar);
-      triggerUpload(false, "avatars", (up) => { state.links[idx].avatar = up.publicUrl; state.linksDirty = true; renderCanvas(); });
-      return;
-    }
+    const rmTool = t.closest("[data-rm-tool]");
+    if (rmTool) { state.tools.splice(Number(rmTool.dataset.rmTool), 1); state.toolsDirty = true; renderCanvas(); return; }
 
     if (t.closest("[data-gh-pull]")) {
       const raw = canvas.querySelector("[data-gh-url]")?.value?.trim();
@@ -1047,11 +1089,14 @@ function bootNotionAdmin() {
       return;
     }
 
-    if (t.dataset.lf) {
-      const [idx, key] = t.dataset.lf.split(":");
-      state.links[Number(idx)][key] = t.value;
-      state.linksDirty = true;
-      syncTopbar();
+    if (t.dataset.tf) {
+      const [idx, key] = t.dataset.tf.split(":");
+      const target = state.tools[Number(idx)];
+      if (target) {
+        target[key] = key === "tags" ? t.value.split(/[,，]/).map((s) => s.trim()).filter(Boolean) : t.value;
+        state.toolsDirty = true;
+        syncTopbar();
+      }
       return;
     }
 
@@ -1108,7 +1153,7 @@ function bootNotionAdmin() {
       const prof = await store.loadProfile();
       const d = await store.listAll(seedBundle);
       d.siteConfig = mergeDefaults(d.siteConfig, seedBundle.site);
-      Object.assign(state, { store, ...d, projectsDirty: false, linksDirty: false, siteDirty: false });
+      Object.assign(state, { store, ...d, projectsDirty: false, toolsDirty: false, siteDirty: false });
       const nameEl = $("[data-user-name]");
       const avEl = $("[data-user-avatar]");
       if (nameEl) nameEl.textContent = prof.name;
@@ -1159,7 +1204,7 @@ function bootNotionAdmin() {
             docs: (seed.docs || []).map((i) => buildEntryFromRaw(i.path, serializeMarkdownDoc(i.path.includes("/notes/") ? "notes" : i.path.includes("/pages/") ? "pages" : "posts", i, i.body), "demo")),
             media: [],
             projects: JSON.parse(JSON.stringify(seed.projects || [])), projectsSha: "demo",
-            links: JSON.parse(JSON.stringify(seed.links || [])), linksSha: "demo",
+            tools: JSON.parse(JSON.stringify(seed.tools || [])), toolsSha: "demo",
             siteConfig: JSON.parse(JSON.stringify(seed.site || {})), siteSha: "demo",
           };
         },

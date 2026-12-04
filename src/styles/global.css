@@ -1408,6 +1408,9 @@ form.inline input[type="email"] {
 
 .reveal { }
 
+@media (max-width: 1260px) {
+  .companion { display: none; }
+}
 @media (max-width: 980px) {
   .feature-grid, .project-grid, .sub-grid, .article-layout { grid-template-columns: minmax(0, 1fr); }
   .project-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -1516,14 +1519,15 @@ form.inline input[type="email"] {
   .search-foot { display: none; }
   .companion { display: none; }
 }
-@media (max-width: 420px) {
-  .nav { padding: 0 5px 0 6px; gap: 1px; }
-  .brand { padding: 0 5px 0 1px; }
-  .nav-links a { padding: 0 9px; font-size: 13.5px; }
-  .nav-search, .icon-btn { width: 34px; height: 34px; padding: 0; }
+@media (max-width: 520px) {
+  .nav { padding: 0 4px 0 6px; gap: 1px; }
+  .brand { padding: 0 4px 0 1px; }
+  .nav-links a { padding: 0 7px; font-size: 13px; }
+  .nav-sep { margin: 0 2px; }
+  .nav-search, .icon-btn { width: 32px; height: 32px; padding: 0; }
 }
 @media (max-width: 360px) {
-  .nav-links a { padding: 0 7px; font-size: 13px; }
+  .nav-links a { padding: 0 5.5px; font-size: 12.5px; }
   .nav { padding-left: 4px; }
 }
 @media (max-height: 500px) and (orientation: landscape) {

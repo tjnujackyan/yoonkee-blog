@@ -1,0 +1,544 @@
+/* ──── IP 检测：单层通透毛玻璃报告纸面（零卡片嵌套 · 编辑级留白与细线排印） ──── */
+
+.ip-page-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 20px;
+}
+
+.ip-bar {
+  position: relative;
+  z-index: 26;
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 4px;
+  border-radius: 999px;
+  background: var(--paper-strong);
+  border: 1px solid var(--stroke);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+}
+.ip-bar-input {
+  height: 34px;
+  width: 156px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink);
+  font-family: var(--mono);
+  font-size: 13px;
+  outline: none;
+}
+.ip-bar-input::placeholder {
+  font-family: var(--sans);
+  color: var(--ink-faint);
+}
+.ip-bar-btn {
+  height: 34px;
+  padding: 0 13px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink-soft);
+  font-size: 13px;
+  cursor: pointer;
+  transition: color 0.18s var(--ease-out), background 0.18s var(--ease-out);
+}
+.ip-bar-btn:hover {
+  color: var(--ink);
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+}
+.ip-bar-btn.is-primary {
+  background: var(--btn-bg);
+  color: var(--btn-fg);
+  font-weight: 550;
+}
+.ip-bar-btn.is-primary:hover {
+  background: var(--btn-bg);
+  color: var(--btn-fg);
+  opacity: 0.9;
+}
+.ip-bar-btn[aria-pressed="true"] {
+  color: var(--ink);
+  background: color-mix(in srgb, var(--ink) 10%, transparent);
+}
+
+.ip-meta-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 22px;
+  font-size: 13px;
+  color: var(--ink-faint);
+}
+.ip-pulse {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #15803d;
+  flex: none;
+}
+html[data-ink="light"] .ip-pulse { background: #34d399; }
+.ip-pulse.is-busy {
+  background: #d97706;
+  animation: ipBlink 1s ease-in-out infinite;
+}
+@keyframes ipBlink {
+  50% { opacity: 0.25; }
+}
+
+/* ──── 唯一单层纸面容器（与 .prose-card 同规格） ──── */
+.ip-sheet {
+  position: relative;
+  z-index: 26;
+  margin-top: 12px;
+  border-radius: 32px;
+  padding: 44px 52px 48px;
+}
+
+/* 第一幕：主 IP 与右侧衬线大字得分 */
+.ip-hero {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 24px 36px;
+}
+.ip-hero-left {
+  min-width: 0;
+  flex: 1 1 320px;
+}
+.ip-addr-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+.ip-addr {
+  font-family: var(--mono);
+  font-size: clamp(26px, 3.4vw, 38px);
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  line-height: 1.15;
+  word-break: break-all;
+}
+.ip-copy-trigger {
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid var(--stroke-strong);
+  background: transparent;
+  color: var(--ink-soft);
+  font-size: 12px;
+  cursor: pointer;
+}
+.ip-copy-trigger:hover {
+  color: var(--ink);
+  border-color: color-mix(in srgb, var(--ink) 35%, transparent);
+}
+.ip-loc-line {
+  margin-top: 8px;
+  font-size: 15px;
+  color: var(--ink-soft);
+}
+.ip-traits {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 18px;
+  margin-top: 14px;
+  padding: 0;
+  list-style: none;
+  font-size: 13.5px;
+  color: var(--ink);
+}
+.ip-traits li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.ip-dot-tone {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex: none;
+}
+.ip-dot-tone.is-green { background: #15803d; }
+.ip-dot-tone.is-amber { background: #b45309; }
+.ip-dot-tone.is-red { background: #b91c1c; }
+.ip-dot-tone.is-neutral { background: var(--ink-faint); }
+html[data-ink="light"] .ip-dot-tone.is-green { background: #34d399; }
+html[data-ink="light"] .ip-dot-tone.is-amber { background: #fbbf24; }
+html[data-ink="light"] .ip-dot-tone.is-red { background: #f87171; }
+
+.ip-hero-score {
+  text-align: right;
+  flex: none;
+}
+.ip-score-figure {
+  display: flex;
+  align-items: baseline;
+  justify-content: flex-end;
+  gap: 4px;
+}
+.ip-score-num {
+  font-family: var(--serif);
+  font-size: clamp(46px, 5vw, 62px);
+  font-weight: 650;
+  line-height: 0.95;
+  letter-spacing: -0.04em;
+  font-variant-numeric: tabular-nums;
+}
+.ip-score-max {
+  font-family: var(--mono);
+  font-size: 13px;
+  color: var(--ink-faint);
+}
+.ip-score-caption {
+  margin-top: 8px;
+  font-size: 13.5px;
+  color: var(--ink-soft);
+}
+.ip-tone-green { color: #15803d; }
+.ip-tone-amber { color: #b45309; }
+.ip-tone-red { color: #b91c1c; }
+html[data-ink="light"] .ip-tone-green { color: #34d399; }
+html[data-ink="light"] .ip-tone-amber { color: #fbbf24; }
+html[data-ink="light"] .ip-tone-red { color: #f87171; }
+
+/* ──── 分区：纯 1px 细横线分隔，零内部卡片框 ──── */
+.ip-section {
+  margin-top: 34px;
+  padding-top: 30px;
+  border-top: 1px solid var(--stroke-strong);
+}
+.ip-sec-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 14px;
+}
+.ip-sec-head h2,
+.ip-col-title {
+  font-family: var(--sans);
+  font-size: 14px;
+  font-weight: 650;
+  color: var(--ink-faint);
+  letter-spacing: 0;
+  margin: 0;
+}
+
+.ip-inline-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 14px;
+}
+.ip-inline-tab {
+  padding: 2px 0 4px;
+  border: 0;
+  border-bottom: 1.5px solid transparent;
+  background: transparent;
+  color: var(--ink-faint);
+  font-size: 13px;
+  cursor: pointer;
+}
+.ip-inline-tab:hover {
+  color: var(--ink);
+}
+.ip-inline-tab.is-active {
+  color: var(--ink);
+  font-weight: 600;
+  border-bottom-color: var(--ink);
+}
+
+/* 第二幕：网关人话画像与无框 AI 连通性横排 */
+.ip-prose {
+  font-size: 17px;
+  line-height: 1.9;
+  color: var(--ink);
+  max-width: 44em;
+  margin: 0;
+}
+.ip-u {
+  text-decoration: none;
+  padding-bottom: 2px;
+  border-bottom: 1.5px solid currentColor;
+}
+.ip-u.u-edge { border-bottom-color: #d97706; }
+.ip-u.u-db { border-bottom-color: #2563eb; }
+.ip-u.u-ua { border-bottom-color: #15803d; }
+.ip-u.u-rtc { border-bottom-color: #7c3aed; }
+html[data-ink="light"] .ip-u.u-edge { border-bottom-color: #fbbf24; }
+html[data-ink="light"] .ip-u.u-db { border-bottom-color: #60a5fa; }
+html[data-ink="light"] .ip-u.u-ua { border-bottom-color: #34d399; }
+html[data-ink="light"] .ip-u.u-rtc { border-bottom-color: #a78bfa; }
+
+.ip-ai-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 28px;
+  margin-top: 18px;
+  padding: 0;
+  list-style: none;
+  font-size: 14px;
+}
+.ip-ai-row li {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+.ip-ai-row .ai-state {
+  color: var(--ink-soft);
+  font-size: 13px;
+}
+
+.ip-source-key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  margin-top: 14px;
+  font-size: 12px;
+  color: var(--ink-faint);
+}
+.ip-source-key span {
+  padding-bottom: 1px;
+  border-bottom: 1.5px solid transparent;
+}
+.ip-source-key .u-edge { border-bottom-color: #d97706; }
+.ip-source-key .u-db { border-bottom-color: #2563eb; }
+.ip-source-key .u-ua { border-bottom-color: #15803d; }
+.ip-source-key .u-rtc { border-bottom-color: #7c3aed; }
+
+/* 链路视图（无框横线时间轴式三跳列表） */
+.ip-hops {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 24px;
+  margin-top: 6px;
+}
+.ip-hop {
+  padding-left: 14px;
+  border-left: 1.5px solid var(--stroke-strong);
+}
+.ip-hop-step {
+  font-family: var(--mono);
+  font-size: 11.5px;
+  color: var(--ink-faint);
+}
+.ip-hop strong {
+  display: block;
+  font-size: 15px;
+  margin: 4px 0;
+}
+.ip-hop p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--ink-soft);
+}
+
+/* JSON 原始视图 */
+.ip-raw-wrap {
+  position: relative;
+  margin-top: 6px;
+}
+.ip-raw-pre {
+  margin: 0;
+  padding: 16px 18px;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
+  font-family: var(--mono);
+  font-size: 12.5px;
+  line-height: 1.65;
+  overflow-x: auto;
+  max-height: 300px;
+}
+.ip-raw-copy {
+  position: absolute;
+  top: 10px;
+  right: 12px;
+}
+
+/* ──── 第三幕：左右分栏细线对账表（零卡片框） ──── */
+.ip-columns {
+  display: grid;
+  grid-template-columns: 1.08fr 0.92fr;
+  gap: 52px;
+}
+.ip-col-title {
+  margin-bottom: 10px;
+}
+
+.ip-dl {
+  margin: 0;
+}
+.ip-dl-row {
+  display: grid;
+  grid-template-columns: 84px minmax(0, 1fr);
+  gap: 14px;
+  align-items: baseline;
+  padding: 11px 0;
+  border-bottom: 1px solid var(--stroke);
+  font-size: 14px;
+}
+.ip-dl-row:last-child {
+  border-bottom: 0;
+}
+.ip-dl-row dt {
+  color: var(--ink-faint);
+  font-size: 13px;
+}
+.ip-dl-row dd {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 10px;
+}
+.ip-dl-main {
+  min-width: 0;
+}
+.ip-dl-main.mono {
+  font-family: var(--mono);
+  font-size: 12.5px;
+}
+.ip-dl-tag {
+  font-size: 12px;
+  color: var(--ink-soft);
+  white-space: nowrap;
+}
+.ip-ext {
+  color: var(--ink-soft);
+  text-decoration: none;
+  font-size: 12.5px;
+}
+.ip-ext:hover {
+  color: var(--ink);
+  text-decoration: underline;
+}
+
+/* 右栏：四维极细线刻度（零灰盒） */
+.ip-meters {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding-top: 6px;
+  padding-bottom: 18px;
+  border-bottom: 1px solid var(--stroke);
+}
+.ip-meter-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  font-size: 13.5px;
+}
+.ip-meter-head strong {
+  font-family: var(--mono);
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.ip-meter-line {
+  height: 2px;
+  background: color-mix(in srgb, var(--ink) 10%, transparent);
+  margin: 6px 0 5px;
+  overflow: hidden;
+}
+.ip-meter-fill {
+  height: 100%;
+  transition: width 0.45s var(--ease-out);
+}
+.ip-meter-note {
+  font-size: 12.5px;
+  color: var(--ink-faint);
+}
+
+.ip-sheet-foot {
+  margin-top: 28px;
+  padding-top: 18px;
+  border-top: 1px solid var(--stroke);
+  font-size: 12.5px;
+  color: var(--ink-faint);
+}
+
+.ip-flag-svg {
+  display: inline-block;
+  vertical-align: -2px;
+  border-radius: 2.5px;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.08);
+  flex: none;
+}
+.ip-addr-row .ip-flag-svg {
+  vertical-align: 0;
+  border-radius: 3.5px;
+}
+
+.ip-skel {
+  border-radius: 6px;
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--ink) 5%, transparent) 25%,
+    color-mix(in srgb, var(--ink) 10%, transparent) 50%,
+    color-mix(in srgb, var(--ink) 5%, transparent) 75%
+  );
+  background-size: 200% 100%;
+  animation: ipShimmer 1.4s infinite;
+}
+@keyframes ipShimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+
+@media (max-width: 900px) {
+  .ip-sheet {
+    padding: 30px 26px 34px;
+    border-radius: 26px;
+  }
+  .ip-columns {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 32px;
+  }
+  .ip-hops {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+  }
+}
+
+@media (max-width: 640px) {
+  .ip-bar {
+    width: 100%;
+    border-radius: 18px;
+    padding: 6px;
+  }
+  .ip-bar-input {
+    flex: 1;
+    min-width: 110px;
+  }
+  .ip-sheet {
+    padding: 24px 18px 28px;
+    border-radius: 22px;
+  }
+  .ip-hero-score {
+    text-align: left;
+  }
+  .ip-score-figure {
+    justify-content: flex-start;
+  }
+  .ip-prose {
+    font-size: 16px;
+  }
+  .ip-dl-row {
+    grid-template-columns: 76px minmax(0, 1fr);
+    gap: 10px;
+  }
+}
