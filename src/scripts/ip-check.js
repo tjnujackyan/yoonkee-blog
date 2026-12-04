@@ -5,6 +5,11 @@ import {
   maskIpText,
   probeWebRtc,
 } from "./ip-intel-core.js";
+import {
+  copyIpCardImage,
+  downloadIpCardImage,
+  getScorePalette,
+} from "./ip-card-export.js";
 
 const esc = (s) =>
   String(s ?? "")
@@ -30,7 +35,7 @@ const INLINE_FLAGS = {
   RU: `<svg viewBox="0 0 24 17"><rect width="24" height="5.7" fill="#fff"/><rect y="5.7" width="24" height="5.7" fill="#0039a6"/><rect y="11.4" width="24" height="5.6" fill="#d52b1e"/></svg>`,
 };
 
-function flagBadge(code, w = 18) {
+function flagBadge(code, w = 16) {
   const cc = String(code || "").trim().toUpperCase();
   if (!/^[A-Z]{2}$/.test(cc)) return "";
   const h = Math.round((w * 17) / 24);
@@ -38,7 +43,7 @@ function flagBadge(code, w = 18) {
     const uri = `data:image/svg+xml,${encodeURIComponent(INLINE_FLAGS[cc].replace("<svg ", `<svg xmlns='http://www.w3.org/2000/svg' `))}`;
     return `<img class="ip-flag-svg" src="${uri}" width="${w}" height="${h}" alt="${cc}" />`;
   }
-  return `<span style="font-family:var(--mono);font-size:11px;opacity:0.75">[${esc(cc)}]</span>`;
+  return "";
 }
 
 function toneClass(tone) {
@@ -49,9 +54,9 @@ function toneClass(tone) {
 }
 
 function meterColor(score) {
-  if (score >= 85) return "#15803d";
-  if (score >= 60) return "#b45309";
-  return "#b91c1c";
+  if (score >= 85) return "#0f766e";
+  if (score >= 60) return "#d97706";
+  return "#dc2626";
 }
 
 let activeController = null;
@@ -65,6 +70,8 @@ function mountIpPage() {
   activeController = new AbortController();
   const { signal } = activeController;
 
+  const siteDomain = root.dataset.siteDomain || "yoonkee.com";
+
   const dotEl = root.querySelector("[data-ip-dot]");
   const statusEl = root.querySelector("[data-ip-status]");
   const formEl = root.querySelector("[data-ip-form]");
@@ -72,69 +79,174 @@ function mountIpPage() {
   const selfBtn = root.querySelector("[data-ip-self]");
   const maskBtn = root.querySelector("[data-ip-mask]");
   const refreshBtn = root.querySelector("[data-ip-refresh]");
-  const heroZone = root.querySelector("[data-hero-zone]");
+
+  const shareCardEl = root.querySelector("[data-share-card]");
+  const downloadBtn = root.querySelector("[data-download-card]");
+  const downloadLbl = root.querySelector("[data-download-label]");
+  const copyCardBtn = root.querySelector("[data-copy-card]");
+  const skinBtn = root.querySelector("[data-toggle-card-skin]");
+
+  const tzBadgeEl = root.querySelector("[data-tz-badge]");
+  const aiPanelEl = root.querySelector("[data-ai-panel]");
   const lensBody = root.querySelector("[data-lens-body]");
-  const detailZone = root.querySelector("[data-detail-zone]");
+  const ipVerEl = root.querySelector("[data-ip-ver]");
+  const routingBody = root.querySelector("[data-routing-body]");
+  const puritySummaryEl = root.querySelector("[data-purity-summary]");
+  const metricsBody = root.querySelector("[data-metrics-body]");
 
   const client = collectClientContext();
+  // 默认以极具质感的星夜深靛票面开场，可随时一键翻转为晴昼白玉票面
   const state = {
     queryIp: new URLSearchParams(location.search).get("ip")?.trim() || "",
     masked: false,
+    darkCard: true,
     lensTab: "narrative",
     report: null,
   };
 
-  function renderHero() {
+  if (skinBtn) skinBtn.textContent = state.darkCard ? "晴昼卡面" : "星夜卡面";
+
+  // 1. 渲染首屏左上的原创「天光票根标本卡」
+  function renderShareCard() {
     const rep = state.report;
     if (!rep) return;
-    const shownIp = maskIpText(rep.ip, state.masked);
-    const scoreCls = toneClass(rep.grade.tone);
-    const scoreSummary =
-      rep.fullCount === 4
-        ? `${rep.grade.short} · 四维无扣分`
-        : `${rep.grade.short} · ${rep.fullCount}/4 项满分`;
 
-    heroZone.innerHTML = `
-      <div class="ip-hero-left">
-        <div class="ip-addr-row">
-          ${flagBadge(rep.cc, 26)}
-          <span class="ip-addr">${esc(shownIp)}</span>
-          <button type="button" class="ip-copy-trigger" data-copy-ip>复制</button>
+    shareCardEl.classList.toggle("is-day-card", !state.darkCard);
+    const sp = getScorePalette(rep.totalScore, state.darkCard);
+    shareCardEl.style.setProperty("--tc-accent", sp.accent);
+    shareCardEl.style.setProperty("--tc-dot", sp.dot);
+
+    const shownIp = maskIpText(rep.ip, state.masked);
+    const locStr = [rep.countryNameZh, rep.regionCity].filter(Boolean).join(" · ") || rep.timezone;
+    const traitStr = rep.tags.map((t) => t.text).join("  /  ");
+    const today = new Date().toISOString().slice(0, 10);
+
+    const ticks = 20;
+    const lit = Math.round((Math.max(0, Math.min(100, rep.totalScore)) / 100) * ticks);
+    const ticksHtml = Array.from({ length: ticks }, (_, i) => `<i class="${i < lit ? "is-lit" : ""}"></i>`).join("");
+
+    const aiDotsHtml = rep.aiList
+      .map((a) => {
+        const c = a.status === "supported" ? sp.dot : a.status === "partial" ? "#f59e0b" : "#ef4444";
+        const shortName = a.id === "chatgpt" ? "GPT" : a.name;
+        return `<span><i style="background:${c}" aria-hidden="true"></i>${esc(shortName)}</span>`;
+      })
+      .join("");
+
+    shareCardEl.innerHTML = `
+      <div>
+        <div class="ip-tc-top">
+          <span class="ip-tc-brand"><i aria-hidden="true"></i>IP 信息卡</span>
+          <span class="ip-tc-date">${today} · ${esc(rep.version)}</span>
         </div>
-        <p class="ip-loc-line">
-          ${esc(rep.countryNameZh)}${rep.regionCity ? ` · ${esc(rep.regionCity)}` : ""} · ${esc(rep.timezone)} · ${esc(rep.version)}
-        </p>
-        <ul class="ip-traits">
-          ${rep.tags
-            .map(
-              (t) => `<li>
-                <i class="ip-dot-tone is-${t.tone}" aria-hidden="true"></i>
-                <span>${esc(t.text)}</span>
-              </li>`,
-            )
-            .join("")}
-        </ul>
+
+        <div class="ip-tc-hero">
+          <div class="ip-tc-main">
+            <div class="ip-tc-ip-line">
+              <span class="ip-tc-ip">${esc(shownIp)}</span>
+              <button type="button" class="ip-tc-copy" data-copy-ip>复制</button>
+            </div>
+            <div class="ip-tc-loc">
+              ${flagBadge(rep.cc, 16)}
+              <span>${esc(locStr)}</span>
+            </div>
+            <div class="ip-tc-traits">${esc(traitStr)}</div>
+          </div>
+
+          <div class="ip-tc-score">
+            <strong class="ip-tc-score-num">${rep.totalScore}</strong>
+            <span class="ip-tc-score-label">纯净度 · ${esc(sp.verdict)}</span>
+            <span class="ip-tc-score-sub">${rep.fullCount}/4 项核查满分</span>
+          </div>
+        </div>
       </div>
 
-      <div class="ip-hero-score">
-        <div class="ip-score-figure">
-          <span class="ip-score-num ${scoreCls}">${rep.totalScore}</span>
-          <span class="ip-score-max">/ 100</span>
+      <div class="ip-tc-perf" aria-hidden="true"></div>
+
+      <div>
+        <div class="ip-tc-stub">
+          <div>
+            <span class="ip-tc-col-k">自治域归属</span>
+            <strong class="ip-tc-col-v mono">${rep.asnNum ? `AS${rep.asnNum}` : "ASN"}</strong>
+            <span class="ip-tc-col-s">${esc(rep.asName)}</span>
+          </div>
+          <div>
+            <span class="ip-tc-col-k">路由与时区</span>
+            <strong class="ip-tc-col-v">${esc(rep.l1Role.label)} · ${rep.isNative ? "原生" : "广播"}</strong>
+            <span class="ip-tc-col-s">${esc(rep.timezone)}</span>
+          </div>
+          <div>
+            <span class="ip-tc-col-k">AI 服务连通</span>
+            <strong class="ip-tc-col-v">${rep.aiList.filter((a) => a.status === "supported").length} / ${rep.aiList.length} 平台可用</strong>
+            <div class="ip-tc-ai-dots">${aiDotsHtml}</div>
+          </div>
         </div>
-        <p class="ip-score-caption">${esc(scoreSummary)}</p>
+
+        <div class="ip-tc-foot">
+          <span>${esc(client.browser)} · ${esc(client.os)}</span>
+          <span class="ip-tc-ticks" aria-hidden="true">${ticksHtml}</span>
+          <span class="ip-tc-domain">${esc(siteDomain)}</span>
+        </div>
+      </div>
+    `;
+
+    downloadBtn.disabled = false;
+    copyCardBtn.disabled = false;
+  }
+
+  // 2. 渲染右上「AI 服务地区准入」面板
+  function renderAiPanel() {
+    const rep = state.report;
+    if (!rep) return;
+
+    const tzDiffStr = rep.tzDiffHours === 0 ? "本地与出口时区一致" : `本地时差 ${Math.abs(rep.tzDiffHours)} 小时`;
+    tzBadgeEl.textContent = tzDiffStr;
+
+    const glyphs = { chatgpt: "OA", claude: "CL", gemini: "GM", grok: "GK" };
+    aiPanelEl.innerHTML = `
+      <ul class="ip-ai-list">
+        ${rep.aiList
+          .map((a) => {
+            const tone = a.status === "supported" ? "is-green" : a.status === "partial" ? "is-amber" : "is-red";
+            const g = glyphs[a.id] || a.name.slice(0, 2).toUpperCase();
+            return `<li class="ip-ai-item">
+              <span class="ip-ai-name">
+                <span class="ip-ai-glyph" aria-hidden="true">${esc(g)}</span>
+                <span>${esc(a.name)}</span>
+              </span>
+              <span class="ip-status-badge ${tone}">${esc(a.label)}</span>
+            </li>`;
+          })
+          .join("")}
+      </ul>
+      <div class="ip-env-facts">
+        <div class="ip-env-fact">
+          <span>出口时区</span>
+          <span>${esc(rep.timezone)}</span>
+        </div>
+        <div class="ip-env-fact">
+          <span>本地时区</span>
+          <span>${esc(client.localTz)}</span>
+        </div>
+        <div class="ip-env-fact">
+          <span>WebRTC 探测</span>
+          <span class="${rep.webrtcLeak ? "ip-tone-amber" : "ip-tone-green"}">${
+            !rep.isSelf ? "仅本机适用" : rep.webrtcLeak ? "存在异网段候选" : "未见公网泄露"
+          }</span>
+        </div>
       </div>
     `;
   }
 
+  // 3. 渲染中部通栏「网关视角暴露面」
   function renderLens() {
     const rep = state.report;
     if (!rep) return;
     const shownIp = maskIpText(rep.ip, state.masked);
-    const accessDesc = rep.isDualIsp ? "家庭宽带" : rep.l2Role.kind === "hosting" ? "云或数据中心网段" : "专线/机构网络";
+    const accessDesc = rep.isDualIsp ? "家庭宽带" : rep.l2Role.kind === "hosting" ? "云或机房网段" : "专线/机构网络";
     const routeDesc = rep.isNative ? "原生 IP" : "广播 IP";
-    const localFlag = client.localCc ? `${flagBadge(client.localCc, 15)} ` : "";
+    const localFlag = client.localCc ? `${flagBadge(client.localCc, 14)} ` : "";
     const tzDiffStr = rep.tzDiffHours === 0 ? "与出口一致" : `与出口差 ${Math.abs(rep.tzDiffHours)} 小时`;
-
     const rtcPhrase = !rep.isSelf
       ? "指定外部地址查询"
       : rep.webrtcLeak
@@ -143,30 +255,16 @@ function mountIpPage() {
 
     if (state.lensTab === "narrative") {
       lensBody.innerHTML = `
-        <p class="ip-prose">
-          正通过 <u class="ip-u u-edge">${flagBadge(rep.cc, 16)} ${esc(rep.countryNameZh)}的${esc(accessDesc)}（${esc(routeDesc)}）</u> 发起请求，路由归属
-          <u class="ip-u u-db">${esc(rep.asName)}${rep.asnNum ? ` (AS${rep.asnNum})` : ""}</u>；浏览器自报为
+        <p class="ip-narrative">
+          在边缘网关看来，你正通过 <u class="ip-u u-edge">${flagBadge(rep.cc, 15)} ${esc(rep.countryNameZh)}的${esc(accessDesc)}（${esc(routeDesc)} · ${esc(shownIp)}）</u> 发起请求，路由归属
+          <u class="ip-u u-db">${esc(rep.asName)}${rep.asnNum ? ` (AS${rep.asnNum})` : ""}</u>；客户端自报为
           <u class="ip-u u-ua">${esc(client.label)}</u>，${rep.tzDiffHours === 0 ? "本地时钟位于" : "但本地时钟停在"}
           <u class="ip-u u-ua">${localFlag}${esc(client.localTz)}（${esc(tzDiffStr)}）</u>，<u class="ip-u u-rtc">${esc(rtcPhrase)}</u>。
         </p>
-
-        <ul class="ip-ai-row" aria-label="AI 平台可用状态">
-          ${rep.aiList
-            .map((a) => {
-              const dot = a.status === "supported" ? "is-green" : a.status === "partial" ? "is-amber" : "is-red";
-              return `<li>
-                <i class="ip-dot-tone ${dot}" aria-hidden="true"></i>
-                <strong>${esc(a.name)}</strong>
-                <span class="ai-state">${esc(a.label)}</span>
-              </li>`;
-            })
-            .join("")}
-        </ul>
-
         <div class="ip-source-key" aria-hidden="true">
           <span class="u-edge">边缘出口</span>
           <span class="u-db">RIR 与路由库</span>
-          <span class="u-ua">浏览器环境</span>
+          <span class="u-ua">浏览器脚本</span>
           <span class="u-rtc">本地探测</span>
         </div>
       `;
@@ -174,23 +272,25 @@ function mountIpPage() {
     }
 
     if (state.lensTab === "topo") {
-      const coloStr = rep.edge?.colo ? ` · 接入点 ${rep.edge.colo}` : "";
+      const coloStr = rep.edge?.colo ? ` · Cloudflare ${rep.edge.colo}` : "";
       lensBody.innerHTML = `
         <div class="ip-hops">
           <div class="ip-hop">
-            <span class="ip-hop-step">本地终端</span>
+            <span class="ip-hop-step">01 · 本地终端</span>
             <strong>${esc(client.label)}</strong>
             <p>${esc(client.localTz)}（${esc(tzDiffStr)}）<br/>${esc(client.lang)} · ${esc(rtcPhrase)}</p>
           </div>
+          <span class="ip-hop-arrow" aria-hidden="true">──▶</span>
           <div class="ip-hop">
-            <span class="ip-hop-step">公网出口</span>
-            <strong>${flagBadge(rep.cc, 16)} ${esc(shownIp)}</strong>
+            <span class="ip-hop-step">02 · 公网出口</span>
+            <strong>${flagBadge(rep.cc, 15)} ${esc(shownIp)}</strong>
             <p>${rep.asnNum ? `AS${rep.asnNum} · ` : ""}${esc(rep.asName)}<br/>${esc(rep.countryNameZh)}${rep.regionCity ? ` · ${esc(rep.regionCity)}` : ""}${esc(coloStr)}</p>
           </div>
+          <span class="ip-hop-arrow" aria-hidden="true">──▶</span>
           <div class="ip-hop">
-            <span class="ip-hop-step">服务地区准入</span>
+            <span class="ip-hop-step">03 · 网关准入</span>
             <strong>纯净度 ${rep.totalScore} / 100</strong>
-            <p>${rep.aiList.map((a) => `${esc(a.name)} ${esc(a.label)}`).join(" · ")}</p>
+            <p>${rep.aiList.map((a) => `${esc(a.name)}: ${esc(a.label)}`).join(" · ")}</p>
           </div>
         </div>
       `;
@@ -213,122 +313,126 @@ function mountIpPage() {
     };
     lensBody.innerHTML = `
       <div class="ip-raw-wrap">
-        <button type="button" class="ip-copy-trigger ip-raw-copy" data-copy-json>复制 JSON</button>
+        <button type="button" class="ip-raw-copy" data-copy-json>复制 JSON</button>
         <pre class="ip-raw-pre">${esc(JSON.stringify(snapshot, null, 2))}</pre>
       </div>
     `;
   }
 
-  function renderDetails() {
+  // 4. 渲染底部双栏平级卡片
+  function renderBottomPanels() {
     const rep = state.report;
     if (!rep) return;
-    const shownRdns = maskIpText(rep.rdns, state.masked);
-    const abuseLabels = ["极低", "低", "中等", "偏高", "极高"];
-    const shareTitles = ["< 20 台 · 家宽独享池", "20+ 台 · 专线子网", "100+ 台 · 云或机房段", "1000+ 台 · 共享代理", "10000+ 台 · 公共网关"];
 
-    detailZone.innerHTML = `
-      <div>
-        <h3 class="ip-col-title">归属与路由穿透</h3>
-        <dl class="ip-dl">
-          <div class="ip-dl-row">
-            <dt>一层 ASN</dt>
-            <dd>
-              <span class="ip-dl-main">${rep.asnNum ? `AS${rep.asnNum} · ` : ""}${esc(rep.asName)}</span>
-              <span class="ip-dl-tag ${toneClass(rep.l1Role.tone)}">${esc(rep.l1Role.label)}</span>
-            </dd>
-          </div>
-          <div class="ip-dl-row">
-            <dt>二层网段</dt>
-            <dd>
-              <span class="ip-dl-main">${esc(rep.layer2Org)}${rep.layer2Cidr ? ` (${esc(rep.layer2Cidr)})` : ""}</span>
-              <span class="ip-dl-tag ${toneClass(rep.l2Role.tone)}">${esc(rep.l2Role.label)}</span>
-            </dd>
-          </div>
-          <div class="ip-dl-row">
-            <dt>网段注册地</dt>
-            <dd>
-              <span class="ip-dl-main">${flagBadge(rep.netCountry, 15)} ${esc(rep.netCountryZh)} (${esc(rep.netCountry || "-")})</span>
-              <span class="ip-dl-tag ${rep.netConsistent ? "ip-tone-green" : "ip-tone-amber"}">${rep.netConsistent ? "与定位一致" : "跨区广播段"}</span>
-            </dd>
-          </div>
-          <div class="ip-dl-row">
-            <dt>ASN 注册地</dt>
-            <dd>
-              <span class="ip-dl-main">${flagBadge(rep.asnCountry, 15)} ${esc(rep.asnCountryZh)} (${esc(rep.asnCountry || "-")})</span>
-              <span class="ip-dl-tag ${rep.asnConsistent ? "ip-tone-green" : "ip-tone-amber"}">${rep.asnConsistent ? "与定位一致" : "跨国宣告"}</span>
-            </dd>
-          </div>
-          <div class="ip-dl-row">
-            <dt>反向解析</dt>
-            <dd>
-              <span class="ip-dl-main mono">${esc(shownRdns || "未配置 PTR")}</span>
-              <span class="ip-dl-tag ${toneClass(rep.rdnsBadge.tone)}">${esc(rep.rdnsBadge.text)}</span>
-            </dd>
-          </div>
-          <div class="ip-dl-row">
-            <dt>网段历史</dt>
-            <dd><span class="ip-dl-main">${esc(rep.historyText)}</span></dd>
-          </div>
-          <div class="ip-dl-row">
-            <dt>网络规模</dt>
-            <dd>
-              <span class="ip-dl-main">${esc(rep.scaleType)}</span>
-              ${
-                rep.asnNum
-                  ? `<a class="ip-ext" href="https://bgp.he.net/AS${rep.asnNum}" target="_blank" rel="noopener noreferrer">AS${rep.asnNum} 档案 ↗</a>`
-                  : ""
-              }
-            </dd>
-          </div>
-        </dl>
+    ipVerEl.textContent = rep.version;
+    puritySummaryEl.textContent = `${rep.fullCount}/4 维度满分`;
+    const shownRdns = maskIpText(rep.rdns, state.masked);
+    const shareLabels = ["<20 台", "20+", "100+", "1000+", "10000+"];
+
+    routingBody.innerHTML = `
+      <dl class="ip-dl">
+        <div class="ip-dl-row">
+          <dt>一层 ASN</dt>
+          <dd>
+            <span class="ip-dl-main">${rep.asnNum ? `AS${rep.asnNum} · ` : ""}${esc(rep.asName)}</span>
+            <span class="${toneClass(rep.l1Role.tone)}">${esc(rep.l1Role.label)}</span>
+          </dd>
+        </div>
+        <div class="ip-dl-row">
+          <dt>二层网段</dt>
+          <dd>
+            <span class="ip-dl-main">${esc(rep.layer2Org)}${rep.layer2Cidr ? ` (${esc(rep.layer2Cidr)})` : ""}</span>
+            <span class="${toneClass(rep.l2Role.tone)}">${esc(rep.l2Role.label)}</span>
+          </dd>
+        </div>
+        <div class="ip-dl-row">
+          <dt>网段注册地</dt>
+          <dd>
+            <span class="ip-dl-main">${flagBadge(rep.netCountry, 14)} ${esc(rep.netCountryZh)} (${esc(rep.netCountry || "-")})</span>
+            <span class="${rep.netConsistent ? "ip-tone-green" : "ip-tone-amber"}">${rep.netConsistent ? "与定位一致" : "跨区广播段"}</span>
+          </dd>
+        </div>
+        <div class="ip-dl-row">
+          <dt>ASN 注册地</dt>
+          <dd>
+            <span class="ip-dl-main">${flagBadge(rep.asnCountry, 14)} ${esc(rep.asnCountryZh)} (${esc(rep.asnCountry || "-")})</span>
+            <span class="${rep.asnConsistent ? "ip-tone-green" : "ip-tone-amber"}">${rep.asnConsistent ? "与定位一致" : "跨国宣告"}</span>
+          </dd>
+        </div>
+        <div class="ip-dl-row">
+          <dt>rDNS</dt>
+          <dd>
+            <span class="ip-dl-main mono">${esc(shownRdns || "未配置 PTR")}</span>
+            <span class="${toneClass(rep.rdnsBadge.tone)}">${esc(rep.rdnsBadge.text)}</span>
+          </dd>
+        </div>
+        <div class="ip-dl-row">
+          <dt>网段历史</dt>
+          <dd><span class="ip-dl-main">${esc(rep.historyText)}</span></dd>
+        </div>
+        <div class="ip-dl-row">
+          <dt>网络规模</dt>
+          <dd>
+            <span class="ip-dl-main">${esc(rep.scaleType)}</span>
+            ${
+              rep.asnNum
+                ? `<a class="ip-ext" href="https://bgp.he.net/AS${rep.asnNum}" target="_blank" rel="noopener noreferrer">AS${rep.asnNum} 档案 ↗</a>`
+                : ""
+            }
+          </dd>
+        </div>
+      </dl>
+    `;
+
+    metricsBody.innerHTML = `
+      <div class="ip-bars">
+        ${rep.dims
+          .map((d) => {
+            const c = meterColor(d.score);
+            return `<div>
+              <div class="ip-bar-head">
+                <span>${esc(d.name)}</span>
+                <strong style="color:${c}">${d.score}</strong>
+              </div>
+              <div class="ip-bar-track">
+                <div class="ip-bar-fill" style="width:${d.score}%;background:${c}"></div>
+              </div>
+              <div class="ip-bar-sub">${esc(d.note)}</div>
+            </div>`;
+          })
+          .join("")}
       </div>
 
-      <div>
-        <h3 class="ip-col-title">纯净度与网段特征</h3>
-        <div class="ip-meters">
-          ${rep.dims
-            .map((d) => {
-              const c = meterColor(d.score);
-              return `<div class="ip-meter">
-                <div class="ip-meter-head">
-                  <span>${esc(d.name)}</span>
-                  <strong style="color:${c}">${d.score}</strong>
-                </div>
-                <div class="ip-meter-line">
-                  <div class="ip-meter-fill" style="width:${d.score}%;background:${c}"></div>
-                </div>
-                <div class="ip-meter-note">${esc(d.note)}</div>
-              </div>`;
-            })
-            .join("")}
+      <div class="ip-ratio-split">
+        <div>
+          <div class="ip-bar-head">
+            <span>ASN 人机流量倾向</span>
+            <strong class="${rep.humanPct >= 70 ? "ip-tone-green" : "ip-tone-amber"}">人 ${rep.humanPct}% · 机 ${rep.botPct}%</strong>
+          </div>
+          <div class="ip-dual-track">
+            <span style="width:${rep.humanPct}%;background:#0f766e"></span>
+            <span style="width:${rep.botPct}%;background:#94a3b8"></span>
+          </div>
         </div>
 
-        <dl class="ip-dl">
-          <div class="ip-dl-row">
-            <dt>流量倾向</dt>
-            <dd>
-              <span class="ip-dl-main">人 ${rep.humanPct}% · 机 ${rep.botPct}%</span>
-              <span class="ip-dl-tag">${esc(rep.infoRatio)}</span>
-            </dd>
+        <div>
+          <div class="ip-bar-head">
+            <span>同段共用设备估算</span>
+            <strong class="${rep.shareIdx <= 1 ? "ip-tone-green" : "ip-tone-amber"}">${shareLabels[rep.shareIdx]}</strong>
           </div>
-          <div class="ip-dl-row">
-            <dt>滥用风险</dt>
-            <dd>
-              <span class="ip-dl-main ${rep.abuseIdx <= 1 ? "ip-tone-green" : "ip-tone-amber"}">${abuseLabels[rep.abuseIdx]}</span>
-              <span class="ip-dl-tag">${rep.dims[2].score === 100 ? "公开威胁库 0 命中" : esc(rep.dims[2].note)}</span>
-            </dd>
+          <div class="ip-scale-5">
+            ${shareLabels.map((lb, idx) => `<span class="${idx === rep.shareIdx ? `is-on${rep.shareIdx >= 2 ? " is-warn" : ""}` : ""}">${lb}</span>`).join("")}
           </div>
-          <div class="ip-dl-row">
-            <dt>共享规模</dt>
-            <dd><span class="ip-dl-main">${shareTitles[rep.shareIdx]}</span></dd>
-          </div>
-        </dl>
+        </div>
       </div>
-
-      <p class="ip-sheet-foot" style="grid-column: 1 / -1">
-        数据实时聚合自 ipforai.cc、RIPEstat (RIR WHOIS / BGP) 与 PeeringDB。${esc(rep.disclaimer)}
-      </p>
     `;
+  }
+
+  function renderAll() {
+    renderShareCard();
+    renderAiPanel();
+    renderLens();
+    renderBottomPanels();
   }
 
   async function runCheck(targetIp = "") {
@@ -352,14 +456,12 @@ function mountIpPage() {
       state.report = buildIpReport(bundle, client, rtc);
       dotEl?.classList.remove("is-busy");
       const label = state.report.isSelf ? "当前出口" : `查询地址 ${maskIpText(state.report.ip, state.masked)}`;
-      if (statusEl) statusEl.textContent = `${label} · 耗时 ${state.report.elapsedMs}ms`;
-      renderHero();
-      renderLens();
-      renderDetails();
+      if (statusEl) statusEl.textContent = `${label} · 耗时 ${state.report.elapsedMs}ms · 数据源自 ipforai.cc 与 RIR`;
+      renderAll();
     } catch (err) {
       if (signal.aborted) return;
       dotEl?.classList.remove("is-busy");
-      if (statusEl) statusEl.textContent = `查询未完成：${err?.message || err}`;
+      if (statusEl) statusEl.textContent = `检测失败：${err?.message || err}`;
     }
   }
 
@@ -375,9 +477,45 @@ function mountIpPage() {
     state.masked = !state.masked;
     maskBtn.setAttribute("aria-pressed", String(state.masked));
     maskBtn.textContent = state.masked ? "显示" : "打码";
-    renderHero();
-    renderLens();
-    renderDetails();
+    renderAll();
+  }, { signal });
+
+  skinBtn?.addEventListener("click", () => {
+    state.darkCard = !state.darkCard;
+    skinBtn.textContent = state.darkCard ? "晴昼卡面" : "星夜卡面";
+    renderShareCard();
+  }, { signal });
+
+  downloadBtn?.addEventListener("click", async () => {
+    if (!state.report) return;
+    downloadLbl.textContent = "正在生成…";
+    try {
+      await downloadIpCardImage(state.report, client, {
+        masked: state.masked,
+        darkCard: state.darkCard,
+        siteDomain,
+      });
+      downloadLbl.textContent = "已下载 PNG ✓";
+    } catch {
+      downloadLbl.textContent = "下载失败";
+    }
+    setTimeout(() => { downloadLbl.textContent = "下载 PNG 信息卡"; }, 1800);
+  }, { signal });
+
+  copyCardBtn?.addEventListener("click", async () => {
+    if (!state.report) return;
+    copyCardBtn.textContent = "复制中…";
+    try {
+      await copyIpCardImage(state.report, client, {
+        masked: state.masked,
+        darkCard: state.darkCard,
+        siteDomain,
+      });
+      copyCardBtn.textContent = "已复制图片 ✓";
+    } catch {
+      copyCardBtn.textContent = "请点左侧下载";
+    }
+    setTimeout(() => { copyCardBtn.textContent = "复制图片"; }, 1800);
   }, { signal });
 
   root.querySelectorAll("[data-view-tab]").forEach((tab) => {
