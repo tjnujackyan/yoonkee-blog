@@ -2,6 +2,8 @@
   "name": "yoonkee-blog",
   "main": "./scripts/cms-oauth-worker.js",
   "compatibility_date": "2026-12-03",
+  // 保留在 Cloudflare 控制台配置的运行时变量与密钥，防止每次部署被覆盖清空
+  "keep_vars": true,
   "assets": {
     "directory": "./dist",
     "binding": "ASSETS",
