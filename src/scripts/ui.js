@@ -1,20 +1,11 @@
-import { createSpring, springPresets } from "./spring.js";
+import { createSpring } from "./spring.js";
 import { mountGlass, trackLight } from "./glass.js";
 import { mountCelestial, mountCompanion } from "./celestial.js";
+import { bindPress, mountLensBar, mountLensSlider } from "./controls.js";
+import { setupUnfurl } from "./unfurl.js";
 
 function reduced() {
   return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-}
-
-function moveBox(indicator, button, container) {
-  const box = button.getBoundingClientRect();
-  const parent = container.getBoundingClientRect();
-  const style = getComputedStyle(container);
-  const border = parseFloat(style.borderLeftWidth) || 0;
-  const x = box.left - parent.left - border;
-  indicator.hidden = false;
-  indicator.style.width = `${box.width}px`;
-  indicator.style.transform = `translateX(${x}px)`;
 }
 
 function setupNav(signal) {
@@ -25,12 +16,25 @@ function setupNav(signal) {
   const group = nav.querySelector(".nav-links");
   if (!links.length || !pill || !group) return;
   const current = nav.querySelector(".nav-links a[aria-current='page']");
-  const place = springIndicator(pill, group);
-  place(current, true);
-  window.addEventListener("load", () => place(current, true), { signal });
-  links.forEach((link) => link.addEventListener("mouseenter", () => place(link), { signal }));
-  group.addEventListener("mouseleave", () => place(current), { signal });
-  window.addEventListener("resize", () => place(current, true), { signal });
+  const currentIdx = links.indexOf(current);
+
+  mountLensBar(
+    group,
+    {
+      items: links,
+      pill,
+      activeIndex: currentIdx,
+      hoverPreview: true,
+      growX: 20,
+      growY: 12,
+      onSelect: (link, _idx, dragged) => {
+        if (dragged && link?.href) {
+          location.href = link.href;
+        }
+      },
+    },
+    signal,
+  );
 
   setupSkyControl(nav, signal);
 }
@@ -42,28 +46,6 @@ function clockLabel(mins) {
   return `${hh}:${mm}`;
 }
 
-function springIndicator(pill, container) {
-  let width = 0;
-  const x = createSpring(0, 170, 16, (value, velocity) => {
-    pill.style.translate = `${value}px 0`;
-    const stretch = Math.min(22, Math.abs(velocity || 0) * 0.045);
-    pill.style.width = `${Math.max(0, width + stretch)}px`;
-  });
-  return (link, instant) => {
-    if (!link) {
-      pill.hidden = true;
-      return;
-    }
-    pill.hidden = false;
-    const box = link.getBoundingClientRect();
-    const parent = container.getBoundingClientRect();
-    const border = parseFloat(getComputedStyle(container).borderLeftWidth) || 0;
-    width = box.width;
-    x.set(box.left - parent.left - border, instant);
-    if (instant) pill.style.width = `${width}px`;
-  };
-}
-
 function setupSkyControl(nav, signal) {
   const menu = document.getElementById("sky-menu");
   const pop = menu?.querySelector(".sky-pop");
@@ -73,7 +55,31 @@ function setupSkyControl(nav, signal) {
   const seg = menu?.querySelector("[data-sky-seg]");
   const segPill = menu?.querySelector("[data-seg-pill]");
   if (!menu || !pop || !opener || !slider || !seg) return;
-  const placeSeg = segPill ? springIndicator(segPill, seg) : () => {};
+
+  const modeButtons = [...seg.querySelectorAll("[data-sky-mode]")];
+  const segLens = segPill
+    ? mountLensBar(
+        seg,
+        {
+          items: modeButtons,
+          pill: segPill,
+          activeIndex: 0,
+          hoverPreview: false,
+          growX: 16,
+          growY: 10,
+          onSelect: (btn) => {
+            if (btn?.dataset.skyMode) {
+              window.__sky?.setMode(btn.dataset.skyMode);
+              sync();
+            }
+          },
+        },
+        signal,
+      )
+    : null;
+
+  const rangeWrap = slider.closest(".sky-range");
+  if (rangeWrap) mountLensSlider(rangeWrap, signal);
   const narrow = () => window.matchMedia("(max-width: 720px)").matches;
   const place = () => {
     menu.classList.toggle("is-sheet", narrow());
@@ -108,8 +114,8 @@ function setupSkyControl(nav, signal) {
     slider.setAttribute("aria-valuetext", label);
     if (state.mode !== menu.dataset.mode) {
       menu.dataset.mode = state.mode;
-      const active = menu.querySelector(`[data-sky-mode="${state.mode}"]`);
-      if (active) placeSeg(active, false);
+      const activeIdx = modeButtons.findIndex((b) => b.dataset.skyMode === state.mode);
+      if (activeIdx >= 0) segLens?.select(activeIdx, menu.hidden);
     }
   };
   sync();
@@ -133,6 +139,10 @@ function setupSkyControl(nav, signal) {
     menu.hidden = false;
     opener.setAttribute("aria-expanded", "true");
     place();
+    segLens?.refresh();
+    const state = window.__sky?.state?.() || { mode: "auto" };
+    const activeIdx = modeButtons.findIndex((b) => b.dataset.skyMode === state.mode);
+    if (activeIdx >= 0) segLens?.select(activeIdx, true);
     requestAnimationFrame(() => menu.classList.add("is-open"));
     sync();
     menu.querySelector("[aria-checked='true']")?.focus();
@@ -295,13 +305,27 @@ function setupFilters(signal) {
   const indicator = bar.querySelector(".filter-indicator");
   const buttons = [...bar.querySelectorAll("button[data-filter]")];
   const cards = [...document.querySelectorAll("[data-project]")];
-  const place = (button) => {
-    if (indicator) moveBox(indicator, button, bar);
-  };
-  const apply = (id) => {
+
+  const lensBar = indicator
+    ? mountLensBar(
+        bar,
+        {
+          items: buttons,
+          pill: indicator,
+          activeIndex: 0,
+          hoverPreview: false,
+          growX: 16,
+          growY: 10,
+          onSelect: (btn) => apply(btn?.dataset.filter || "all"),
+        },
+        signal,
+      )
+    : null;
+
+  const apply = (id, instant = false) => {
     buttons.forEach((button) => button.setAttribute("aria-pressed", button.dataset.filter === id ? "true" : "false"));
-    const active = buttons.find((button) => button.dataset.filter === id) || buttons[0];
-    place(active);
+    const idx = Math.max(0, buttons.findIndex((button) => button.dataset.filter === id));
+    lensBar?.select(idx, instant);
     cards.forEach((card) => {
       const show = id === "all" || card.dataset.category === id;
       card.classList.toggle("is-out", !show);
@@ -310,15 +334,44 @@ function setupFilters(signal) {
     });
   };
   buttons.forEach((button) => button.addEventListener("click", () => apply(button.dataset.filter || "all"), { signal }));
-  if (indicator) indicator.style.transition = "none";
-  apply("all");
-  requestAnimationFrame(() => {
-    if (indicator) indicator.style.transition = "";
+  apply("all", true);
+}
+
+// 为通用分段控件与滑块（如 /motion 演示页）绑定原版透镜物理
+function setupGenericControls(signal) {
+  document.querySelectorAll(".seg:not([data-sky-seg])").forEach((seg) => {
+    const pill = seg.querySelector("[data-seg-pill]");
+    const buttons = [...seg.querySelectorAll("button[role='radio']")];
+    if (!pill || !buttons.length) return;
+    const initIdx = Math.max(0, buttons.findIndex((b) => b.getAttribute("aria-checked") === "true"));
+    const lensBar = mountLensBar(
+      seg,
+      {
+        items: buttons,
+        pill,
+        activeIndex: initIdx,
+        hoverPreview: false,
+        growX: 18,
+        growY: 12,
+        onSelect: (btn, idx) => activate(idx, btn),
+      },
+      signal,
+    );
+    const activate = (idx, btn) => {
+      buttons.forEach((b, i) => b.setAttribute("aria-checked", i === idx ? "true" : "false"));
+      lensBar.select(idx, false);
+      if (btn?.dataset.demoMins) {
+        window.__sky?.setTime(Number(btn.dataset.demoMins), false);
+      }
+    };
+    buttons.forEach((btn, idx) => {
+      btn.addEventListener("click", () => activate(idx, btn), { signal });
+    });
   });
-  window.addEventListener("resize", () => {
-    const active = buttons.find((button) => button.getAttribute("aria-pressed") === "true");
-    if (active) place(active);
-  }, { signal });
+
+  document.querySelectorAll("[data-lens-slider]").forEach((wrap) => {
+    mountLensSlider(wrap, signal);
+  });
 }
 
 function frameIsFlat(video) {
@@ -536,25 +589,73 @@ function setupSearch(signal) {
 
   const sheet = () => window.matchMedia("(max-width: 720px)").matches;
 
+  const backdrop = root.querySelector(".search-backdrop");
+  let savedPad = "";
+  let locked = false;
+
+  // 参照 glisse modal.ts：锁滚动时精确补偿滚动条槽位宽度，防止页面跳动及右侧漏出天色条
   const lock = (on) => {
-    document.documentElement.classList.toggle("search-lock", on);
+    const html = document.documentElement;
+    if (on && !locked) {
+      locked = true;
+      savedPad = html.style.paddingRight;
+      const gutter = Math.max(0, window.innerWidth - html.clientWidth);
+      if (gutter > 0) {
+        const cur = parseFloat(getComputedStyle(html).paddingRight) || 0;
+        html.style.paddingRight = `${cur + gutter}px`;
+      }
+      html.classList.add("search-lock");
+    } else if (!on && locked) {
+      locked = false;
+      html.classList.remove("search-lock");
+      html.style.paddingRight = savedPad;
+    }
   };
 
   const focusables = () => [...panel.querySelectorAll("button, input, a[href]")].filter((el) => !el.hidden && !el.disabled);
 
+  let leaving = false;
+  // 参照 glisse dialog.tsx：打开 [520, 42] 膨胀浮现，关闭 [900, 60] 敏捷收束
+  const dialogSpring = createSpring(
+    0,
+    520,
+    42,
+    (val) => {
+      const t = Math.min(1, Math.max(0, val));
+      panel.style.opacity = String(Math.min(1, t / 0.6));
+      panel.style.scale = val === 1 ? "1" : `${(0.92 + 0.08 * val).toFixed(4)}`;
+      if (backdrop) backdrop.style.opacity = String(t);
+      if (leaving && val < 0.02 && !root.hidden) {
+        leaving = false;
+        dialogSpring.stop();
+        root.hidden = true;
+        lock(false);
+        input.value = "";
+        rows = [];
+        list.innerHTML = "";
+        trigger?.focus();
+      }
+    },
+    1e-4,
+  );
+
   const close = () => {
-    if (root.hidden) return;
+    if (root.hidden || leaving) return;
     root.classList.remove("is-open");
-    lock(false);
-    const finish = () => {
+    if (reduced()) {
+      leaving = false;
+      dialogSpring.set(0, true);
       root.hidden = true;
+      lock(false);
       input.value = "";
       rows = [];
       list.innerHTML = "";
       trigger?.focus();
-    };
-    if (reduced()) finish();
-    else window.setTimeout(finish, 220);
+      return;
+    }
+    leaving = true;
+    dialogSpring.tune(900, 60);
+    dialogSpring.set(0);
   };
 
   const render = () => {
@@ -571,10 +672,12 @@ function setupSearch(signal) {
         const button = document.createElement("button");
         button.type = "button";
         button.textContent = word;
-        button.addEventListener("click", () => {
+        button.addEventListener("click", async () => {
           input.value = word;
-          search();
           input.focus();
+          rows = await runQuery(word);
+          active = 0;
+          render();
         });
         row.append(button);
       });
@@ -634,10 +737,12 @@ function setupSearch(signal) {
   };
 
   const open = (from) => {
-    if (!root.hidden) return;
+    if (!root.hidden && !leaving) return;
+    leaving = false;
     trigger = from || document.activeElement;
     root.hidden = false;
     lock(true);
+    ensureSearch();
     input.value = "";
     rows = [];
     if (clear) clear.hidden = true;
@@ -648,7 +753,10 @@ function setupSearch(signal) {
     } else {
       panel.style.transformOrigin = "50% 100%";
     }
-    requestAnimationFrame(() => root.classList.add("is-open"));
+    root.classList.add("is-open");
+    dialogSpring.set(0, true);
+    dialogSpring.tune(520, 42);
+    dialogSpring.set(1, reduced());
     input.focus();
   };
 
@@ -781,50 +889,13 @@ function setupGiscus(signal) {
   }, { signal });
 }
 
-const presses = new WeakMap();
-
-function presetFor(el) {
-  const name = el.dataset.spring
-    || (el.matches(".companion-stage") ? "bouncy" : el.matches(".btn-primary, .seg button, .nav-links a") ? "snappy" : "default");
-  return springPresets[name] || springPresets.default;
-}
-
 function setupPress(signal) {
   document.querySelectorAll(".nav, .search-panel, .sky-pop, .feature-video").forEach((el) => trackLight(el, signal));
-  let held = null;
-  const springFor = (el) => {
-    let spring = presses.get(el);
-    if (!spring) {
-      spring = createSpring(1, ...presetFor(el).up, (value) => {
-        el.style.scale = value.toFixed(4);
-        el.style.filter = `brightness(${(1 + (1 - value) * 1.15).toFixed(3)})`;
-      });
-      presses.set(el, spring);
-    }
-    return spring;
-  };
-  const release = () => {
-    if (!held) return;
-    const { el, preset } = held;
-    held = null;
-    const spring = presses.get(el);
-    if (!spring) return;
-    spring.tune(...preset.up);
-    spring.set(1);
-  };
-  document.addEventListener("pointerdown", (event) => {
-    if (event.button) return;
-    const el = event.target.closest("button, a.btn, .nav-links a, .filters button, .pill, .search-hit, .toc a, .tag-cloud a, .companion-stage, .project-card a");
-    if (!el || el.closest(".search-backdrop, .sky-backdrop, .sky-grab, input")) return;
-    if (el.matches(":disabled")) return;
-    const preset = presetFor(el);
-    const spring = springFor(el);
-    spring.tune(...preset.down);
-    spring.set(0.965);
-    held = { el, preset };
-  }, { signal });
-  document.addEventListener("pointerup", release, { signal });
-  document.addEventListener("pointercancel", release, { signal });
+  // 为独立交互玻璃控件绑定 glisse 原版按压生长与拖拽拉伸物理（导航/分段/筛选由 mountLensBar 驱动透镜）
+  const pressTargets = document.querySelectorAll(
+    ".btn, .nav-search, .icon-btn, .pill, .tag-cloud a, .companion-stage, .copy, .copy-link, .search-close, .search-clear, .video-close, .play",
+  );
+  pressTargets.forEach((el) => bindPress(el, signal));
 }
 
 let unglass = () => {};
@@ -834,18 +905,14 @@ function bootUi() {
   const controller = new AbortController();
   stopUi = () => controller.abort();
   const { signal } = controller;
-  let scrollTimer = 0;
-  window.addEventListener("scroll", () => {
-    document.documentElement.classList.add("is-scrolling");
-    window.clearTimeout(scrollTimer);
-    scrollTimer = window.setTimeout(() => document.documentElement.classList.remove("is-scrolling"), 140);
-  }, { passive: true, signal });
   setupNav(signal);
   setupProgress(signal);
   setupToc(signal);
   setupCopy(signal);
   setupFilters(signal);
+  setupGenericControls(signal);
   setupVideo(signal);
+  setupUnfurl(signal);
   setupSearch(signal);
   setupGiscus(signal);
   setupPress(signal);

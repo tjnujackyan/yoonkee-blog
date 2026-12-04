@@ -1,8 +1,10 @@
 {
   "name": "yoonkee-blog",
+  "main": "./scripts/cms-oauth-worker.js",
   "compatibility_date": "2026-12-03",
   "assets": {
     "directory": "./dist",
+    "binding": "ASSETS",
     // build.format is unset, so Astro's default is "directory" (dist/<route>/index.html).
     // trailingSlash is "never": serve those files at /route and redirect /route/ to /route.
     "html_handling": "drop-trailing-slash",

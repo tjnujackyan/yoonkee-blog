@@ -2,10 +2,12 @@
 import Base from "../layouts/Base.astro";
 ---
 
-<Base title="动效对照" description="弹簧预设的对照页，不收入站点地图。" noindex>
+<Base title="动效对照" description="液态玻璃与物理弹簧对照页，不收入站点地图。" noindex>
   <main id="content" class="wrap motion-lab">
-    <h1 class="page-title">弹簧</h1>
-    <p class="page-lead">按下再松开。snappy 收得快，default 居中，bouncy 回弹更明显。这一页只给对照，不出现在导航里。</p>
+    <h1 class="page-title">液态与弹簧</h1>
+    <p class="page-lead">
+      参照 glisse 物理模型：按下按钮会向外生长并点亮指针光晕，按住拖拽会呈橡皮筋拉伸；分段胶囊与滑块按住时抬起化为透明折射凸透镜。
+    </p>
     <div class="motion-row">
       <button class="btn btn-primary" type="button" data-spring="snappy">snappy</button>
       <button class="btn btn-ghost" type="button" data-spring="default">default</button>
@@ -13,13 +15,15 @@ import Base from "../layouts/Base.astro";
     </div>
     <div class="seg motion-seg" role="radiogroup" aria-label="示例分段">
       <span class="seg-pill" data-seg-pill></span>
-      <button type="button" role="radio" aria-checked="true" data-spring="snappy">清晨</button>
-      <button type="button" role="radio" aria-checked="false" data-spring="snappy">正午</button>
-      <button type="button" role="radio" aria-checked="false" data-spring="snappy">夜晚</button>
+      <button type="button" role="radio" aria-checked="false" data-demo-mins="407">清晨</button>
+      <button type="button" role="radio" aria-checked="true" data-demo-mins="724">正午</button>
+      <button type="button" role="radio" aria-checked="false" data-demo-mins="1350">夜晚</button>
     </div>
-    <label class="motion-slider">
-      滑块
-      <input type="range" min="0" max="100" value="40" aria-label="示例滑块" />
-    </label>
+    <div class="motion-slider">
+      <span class="motion-slider-label">凸透镜滑块</span>
+      <div class="motion-range" data-lens-slider style="--p: 0.4">
+        <input type="range" min="0" max="100" value="40" aria-label="示例滑块" />
+      </div>
+    </div>
   </main>
 </Base>

@@ -37,36 +37,45 @@ export function mountCelestial(signal) {
   ];
   let tint = "";
 
-  const place = (now) => {
+  let lastMins = -1;
+  let lastCloudPaint = 0;
+
+  const place = (now, force = false) => {
     const mins = window.__sky?.state?.().minutes ?? 720;
     const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const alt = sunAlt(mins);
-    const day = dayT(mins);
-    const night = Math.min(1, Math.max(0, -alt * 1.7));
-    const warm = Math.max(0, 1 - Math.max(0, alt) * 2.8);
-    const noonT = (724 - RISE) / (SET - RISE);
-    const xT = day < noonT ? (day / noonT) * 0.78 : 0.78 + ((day - noonT) / (1 - noonT)) * 0.16;
-    const nt = nightT(mins);
     const widths = cloudW();
-    const drift = reduced ? mins / 18 : now / 1000;
-    const nextTint = night > 0.55 ? "night" : warm > 0.45 ? "warm" : "day";
-    if (nextTint !== tint) {
-      tint = nextTint;
-      root.dataset.tint = nextTint;
+    if (force || mins !== lastMins) {
+      lastMins = mins;
+      const alt = sunAlt(mins);
+      const day = dayT(mins);
+      const night = Math.min(1, Math.max(0, -alt * 1.7));
+      const warm = Math.max(0, 1 - Math.max(0, alt) * 2.8);
+      const noonT = (724 - RISE) / (SET - RISE);
+      const xT = day < noonT ? (day / noonT) * 0.78 : 0.78 + ((day - noonT) / (1 - noonT)) * 0.16;
+      const nt = nightT(mins);
+      const nextTint = night > 0.55 ? "night" : warm > 0.45 ? "warm" : "day";
+      if (nextTint !== tint) {
+        tint = nextTint;
+        root.dataset.tint = nextTint;
+      }
+      root.style.setProperty("--sx", `${(xT * width - 70).toFixed(1)}px`);
+      root.style.setProperty("--sy", `${((0.58 - Math.max(0, alt) * 0.62) * height - 40).toFixed(1)}px`);
+      root.style.setProperty("--so", alt > 0.2 ? "1" : alt > -0.02 ? "0.85" : "0");
+      root.style.setProperty("--mx", `${((0.72 + Math.sin(nt * Math.PI) * 0.12) * width - 50).toFixed(1)}px`);
+      root.style.setProperty("--my", `${((0.05 + (1 - Math.sin(nt * Math.PI)) * 0.08) * height).toFixed(1)}px`);
+      root.style.setProperty("--mo", night.toFixed(3));
+      root.style.setProperty("--star-o", night.toFixed(3));
     }
-    root.style.setProperty("--sx", `${xT * width - 70}px`);
-    root.style.setProperty("--sy", `${(0.58 - Math.max(0, alt) * 0.62) * height - 40}px`);
-    root.style.setProperty("--so", alt > 0.2 ? "1" : alt > -0.02 ? "0.85" : "0");
-    root.style.setProperty("--mx", `${(0.72 + Math.sin(nt * Math.PI) * 0.12) * width - 50}px`);
-    root.style.setProperty("--my", `${(0.05 + (1 - Math.sin(nt * Math.PI)) * 0.08) * height}px`);
-    root.style.setProperty("--mo", night.toFixed(3));
-    root.style.setProperty("--star-o", night.toFixed(3));
+    // 云朵缓慢漂移节流至约 30fps，降低固定毛玻璃层无谓重绘开销
+    if (!force && now - lastCloudPaint < 32) return;
+    lastCloudPaint = now;
+    const drift = reduced ? mins / 18 : now / 1000;
     const speeds = [26, 42, 18];
     const phases = [0.05, 0.4, 0.72];
     for (let i = 0; i < 3; i += 1) {
       const span = width + widths[i] + 80;
       const x = ((phases[i] + drift / speeds[i]) % 1) * span - widths[i];
-      root.style.setProperty(`--c${i + 1}`, `${x}px`);
+      root.style.setProperty(`--c${i + 1}`, `${x.toFixed(1)}px`);
     }
   };
 
@@ -91,10 +100,10 @@ export function mountCelestial(signal) {
   window.addEventListener("resize", () => {
     width = window.innerWidth;
     height = window.innerHeight;
-    place(performance.now());
+    place(performance.now(), true);
   }, { signal });
   window.addEventListener("skychange", () => {
-    if (document.hidden || matchMedia("(prefers-reduced-motion: reduce)").matches) place(performance.now());
+    place(performance.now(), true);
   }, { signal });
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) stopLoop();

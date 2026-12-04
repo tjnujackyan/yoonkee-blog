@@ -1,0 +1,149 @@
+# Sveltia CMS 可视化内容管理配置（兼容本地 File System Access API 与线上 GitHub OAuth）
+backend:
+  name: github
+  repo: tjnujackyan/yoonkee-blog
+  branch: main
+  base_url: https://yoonkee.com
+  auth_endpoint: api/auth
+  commit_messages:
+    create: "content({{collection}}): 新增 {{slug}}"
+    update: "content({{collection}}): 更新 {{slug}}"
+    delete: "content({{collection}}): 删除 {{slug}}"
+    uploadMedia: "media: 上传 {{path}}"
+    deleteMedia: "media: 删除 {{path}}"
+
+site_url: https://yoonkee.com
+display_url: https://yoonkee.com
+locale: zh_Hans
+
+media_folder: public/images
+public_folder: /images
+
+slug:
+  encoding: ascii
+  clean_accents: true
+  sanitize_replacement: "-"
+
+collections:
+  - name: posts
+    label: 文章
+    label_singular: 篇文章
+    description: 完整的学习笔记、Agent 实验、工具折腾与项目记录。正文中单行独立粘贴链接会自动渲染为预览卡片。
+    folder: src/content/posts
+    extension: md
+    format: frontmatter
+    create: true
+    slug: "{{slug}}"
+    summary: "{{title}} · {{date}} ({{category}})"
+    sortable_fields:
+      fields: ["date", "title", "category"]
+      default:
+        field: date
+        direction: Descending
+    fields:
+      - label: 标题
+        name: title
+        widget: string
+        hint: 文章主标题（英文建议写成简洁的 URL 文件名 slug）
+      - label: 摘要
+        name: description
+        widget: text
+        hint: 用于文章列表、搜索摘要与社交分享卡片（建议 40~100 字）
+      - label: 发布日期
+        name: date
+        widget: datetime
+        date_format: "YYYY-MM-DD"
+        time_format: false
+        format: "YYYY-MM-DD"
+      - label: 更新日期（可选）
+        name: updated
+        widget: datetime
+        required: false
+        date_format: "YYYY-MM-DD"
+        time_format: false
+        format: "YYYY-MM-DD"
+      - label: 分类
+        name: category
+        widget: select
+        default: notes
+        options:
+          - { label: "学习笔记", value: "notes" }
+          - { label: "Agent 实验", value: "agent" }
+          - { label: "工具", value: "tools" }
+          - { label: "项目记录", value: "project" }
+      - label: 标签
+        name: tags
+        widget: list
+        default: []
+        required: false
+        hint: 输入标签名回车添加，例如 Agent、TypeScript、RAG
+      - label: 存为草稿
+        name: draft
+        widget: boolean
+        default: false
+        required: false
+      - label: 正文
+        name: body
+        widget: markdown
+        hint: "提示：将 X 推文、GitHub 仓库、站内文章（如 /posts/minimal-agent）或任意网页 URL 单独占一行粘贴，构建时会自动展开成精美预览卡片；放在句子中间则保持普通文字链接。"
+
+  - name: notes
+    label: 短想法
+    label_singular: 条短想法
+    description: 随时记录的零碎想法或链接分享，不需要复杂结构，新的排在最上面。
+    folder: src/content/notes
+    extension: md
+    format: frontmatter
+    create: true
+    slug: "{{year}}-{{month}}-{{day}}-{{slug}}"
+    summary: "{{date}} · {{title}}"
+    sortable_fields:
+      fields: ["date", "title"]
+      default:
+        field: date
+        direction: Descending
+    fields:
+      - label: 日期
+        name: date
+        widget: datetime
+        date_format: "YYYY-MM-DD"
+        time_format: false
+        format: "YYYY-MM-DD"
+      - label: 小标题（可选）
+        name: title
+        widget: string
+        required: false
+        hint: 可留空；短想法不需要强制起标题
+      - label: 存为草稿
+        name: draft
+        widget: boolean
+        default: false
+        required: false
+      - label: 内容
+        name: body
+        widget: markdown
+        hint: "单行粘贴 https://x.com/.../status/... 或 https://github.com/... 会自动变成推文/仓库预览卡片。"
+
+  - name: pages
+    label: 独立页面
+    files:
+      - name: now
+        label: 「现在」近况页 (/now)
+        file: src/content/pages/now.md
+        fields:
+          - label: 标题
+            name: title
+            widget: string
+            default: "现在"
+          - label: 页面描述
+            name: description
+            widget: string
+          - label: 最近更新日期
+            name: updated
+            widget: datetime
+            date_format: "YYYY-MM-DD"
+            time_format: false
+            format: "YYYY-MM-DD"
+          - label: 正文
+            name: body
+            widget: markdown

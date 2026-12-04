@@ -1,5 +1,55 @@
 import fs from "node:fs";
 import path from "node:path";
+import { buildUnfurlHast, resolveUnfurl } from "./unfurl";
+
+interface MdChild {
+  type: string;
+  tagName?: string;
+  value?: string;
+  properties?: Record<string, unknown>;
+  children?: MdChild[];
+}
+
+// 递归提取 HAST 节点内的纯文本
+function textOf(node: MdChild): string {
+  if (node.type === "text") return node.value || "";
+  if (!Array.isArray(node.children)) return "";
+  return node.children.map(textOf).join("");
+}
+
+// 识别单行独立链接段落（行内混排文字链接一律不展开）
+function extractStandaloneUrl(node: { children?: MdChild[] }): string | null {
+  const children = (node.children || []).filter(
+    (child) => !(child.type === "text" && !child.value?.trim()),
+  );
+  if (children.length !== 1) return null;
+  const only = children[0];
+
+  if (only.type === "element" && only.tagName === "a") {
+    const href = typeof only.properties?.href === "string" ? only.properties.href.trim() : "";
+    if (!href || href.startsWith("#") || href.startsWith("mailto:")) return null;
+    const label = textOf(only).trim();
+    // 仅当链接显示文本本身就是 URL 或站内路径时才视作单行独立链接卡片
+    if (
+      label === href ||
+      label.replace(/\/$/, "") === href.replace(/\/$/, "") ||
+      /^https?:\/\/\S+$/i.test(label)
+    ) {
+      if (/^https?:\/\//i.test(href) || /^\/(?:posts|notes)\/[a-z0-9-]+\/?$/i.test(href)) {
+        return href;
+      }
+    }
+    return null;
+  }
+
+  if (only.type === "text") {
+    const raw = (only.value || "").trim();
+    if (/^(https?:\/\/\S+|\/(?:posts|notes)\/[a-z0-9-]+)\/?$/i.test(raw)) {
+      return raw;
+    }
+  }
+  return null;
+}
 
 function localSize(src: string) {
   if (!src.startsWith("/") || src.includes("..")) return null;
@@ -30,6 +80,20 @@ export function mediaPlugin() {
   return {
     name: "blog-media",
     element: [
+      {
+        filter: ["p"],
+        async visit(
+          node: { children?: MdChild[] },
+          ctx: { parent: (node: unknown) => { tagName?: string } | undefined },
+        ) {
+          const parentTag = ctx.parent(node)?.tagName;
+          if (parentTag === "li" || parentTag === "blockquote" || parentTag === "td") return;
+          const url = extractStandaloneUrl(node);
+          if (!url) return;
+          const data = await resolveUnfurl(url);
+          return buildUnfurlHast(url, data);
+        },
+      },
       {
         filter: ["img"],
         visit(node: { properties?: Record<string, unknown> }, ctx: {

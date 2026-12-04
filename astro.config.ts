@@ -16,7 +16,7 @@ export default defineConfig({
   integrations: [
     mdx(),
     sitemap({
-      filter: (page) => !/\/og\/|\/motion\/?$|search-index\.json|rss\.xml|feed\.json|robots\.txt/.test(page),
+      filter: (page) => !/\/og\/|\/admin(?:\/|$)|\/motion\/?$|search-index\.json|rss\.xml|feed\.json|robots\.txt/.test(page),
     }),
   ],
   markdown: {

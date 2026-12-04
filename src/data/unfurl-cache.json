@@ -1,0 +1,48 @@
+{
+  "https://github.com/0kzh/glisse": {
+    "kind": "github",
+    "url": "https://github.com/0kzh/glisse",
+    "repoFullName": "0kzh/glisse",
+    "title": "0kzh/glisse",
+    "description": "iOS 26 Liquid Glass for the web",
+    "authorAvatar": "https://avatars.githubusercontent.com/u/9621004?v=4",
+    "language": "TypeScript",
+    "stars": 1838,
+    "forks": 107,
+    "domain": "github.com"
+  },
+  "https://glisse.kelvinzhang.ca": {
+    "kind": "web",
+    "url": "https://glisse.kelvinzhang.ca",
+    "title": "Glisse",
+    "description": "A faithful implementation of Apple's Liquid Glass for the web.",
+    "image": "https://glisse.kelvinzhang.ca/og.png?v=3",
+    "siteName": "Glisse",
+    "domain": "glisse.kelvinzhang.ca",
+    "favicon": "https://www.google.com/s2/favicons?domain=glisse.kelvinzhang.ca&sz=64"
+  },
+  "https://x.com/OpenAI/status/1758192957386342435": {
+    "kind": "x",
+    "url": "https://x.com/OpenAI/status/1758192957386342435",
+    "authorName": "OpenAI",
+    "authorHandle": "OpenAI",
+    "authorAvatar": "https://pbs.twimg.com/profile_images/1885410181409820672/ztsaR0JW_200x200.jpg",
+    "publishedAt": "2024-02-16",
+    "description": "Introducing Sora, our text-to-video model.\n\nSora can create videos of up to 60 seconds featuring highly detailed scenes, complex camera motion, and multiple characters with vibrant emotions.                                 \n\nhttps://openai.com/sora\n\nPrompt: “Beautiful, snowy Tokyo city is bustling. The camera moves through the bustling city street, following several people enjoying the beautiful snowy weather and shopping at nearby stalls. Gorgeous sakura petals are flying through the wind along with snowflakes.”",
+    "media": [
+      {
+        "kind": "video",
+        "url": "https://video.twimg.com/ext_tw_video/1758190624732512256/pu/vid/avc1/1280x720/UkX1I85YBuFLY26w.mp4?tag=12",
+        "poster": "https://pbs.twimg.com/ext_tw_video_thumb/1758190624732512256/pu/img/u-LzV8e11Ab3Rt13.jpg",
+        "width": 1920,
+        "height": 1080
+      }
+    ],
+    "stats": {
+      "replies": 8566,
+      "retweets": 28969,
+      "likes": 127356,
+      "views": 98252279
+    }
+  }
+}

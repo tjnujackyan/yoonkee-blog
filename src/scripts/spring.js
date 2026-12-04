@@ -10,12 +10,18 @@ function reduced() {
   return matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
+// 解析解推进一步：过阻尼、临界阻尼、欠阻尼三种情况分别处理
 function advance(s, dt) {
   const x = s.value - s.target;
   const v = s.velocity;
   const half = s.damping / 2;
   const disc = half * half - s.stiffness;
-  if (disc > 0) {
+  if (Math.abs(disc) < 1e-4) {
+    const decay = Math.exp(-half * dt);
+    const b = v + half * x;
+    s.value = s.target + decay * (x + b * dt);
+    s.velocity = decay * (v - half * b * dt);
+  } else if (disc > 0) {
     const root = Math.sqrt(disc);
     const r1 = -half + root;
     const r2 = -half - root;
@@ -24,7 +30,7 @@ function advance(s, dt) {
     s.value = s.target + a * Math.exp(r1 * dt) + b * Math.exp(r2 * dt);
     s.velocity = a * r1 * Math.exp(r1 * dt) + b * r2 * Math.exp(r2 * dt);
   } else {
-    const omega = Math.sqrt(Math.max(1e-6, -disc));
+    const omega = Math.sqrt(-disc);
     const decay = Math.exp(-half * dt);
     const cos = Math.cos(omega * dt);
     const sin = Math.sin(omega * dt);
@@ -35,11 +41,13 @@ function advance(s, dt) {
 
 function tick(time) {
   frame = 0;
-  const dt = Math.min(0.032, Math.max(0, (time - last) / 1000));
+  const dt = Math.min(0.064, Math.max(0, (time - last) / 1000));
   last = time;
   for (const s of moving) {
     advance(s, dt);
-    if (Math.abs(s.value - s.target) < 0.05 && Math.abs(s.velocity) < 0.05) {
+    // 停止阈值按弹簧自身的量纲给定：缩放用 1e-4，像素用 0.01，
+    // 避免在回弹波峰处被提前吸附到终点（旧版固定 0.05 会截掉 bouncy 的回弹）
+    if (Math.abs(s.value - s.target) < s.precision && Math.abs(s.velocity) < s.precision * 10) {
       s.value = s.target;
       s.velocity = 0;
       moving.delete(s);
@@ -55,12 +63,22 @@ export const springPresets = {
   bouncy: { down: [480, 30], up: [168, 8.5] },
 };
 
-export function createSpring(value, stiffness, damping, paint) {
-  const s = { value, target: value, velocity: 0, stiffness, damping, paint };
+/**
+ * precision：停止判定精度，按数值量纲传入。缩放类建议 1e-4，像素类建议 0.01。
+ */
+export function createSpring(value, stiffness, damping, paint, precision = 1e-3) {
+  const s = { value, target: value, velocity: 0, stiffness, damping, paint, precision };
   return {
-    set(target, instant = false) {
+    get value() {
+      return s.value;
+    },
+    get velocity() {
+      return s.velocity;
+    },
+    set(target, instant = false, velocity) {
       s.target = target;
-      if (instant || reduced()) {
+      if (velocity !== undefined) s.velocity = velocity;
+      if (instant || reduced() || document.hidden) {
         s.value = target;
         s.velocity = 0;
         moving.delete(s);
@@ -69,7 +87,7 @@ export function createSpring(value, stiffness, damping, paint) {
       }
       moving.add(s);
       if (!frame) {
-        last = performance.now();
+        last = Number(document.timeline?.currentTime ?? performance.now());
         frame = requestAnimationFrame(tick);
       }
     },
