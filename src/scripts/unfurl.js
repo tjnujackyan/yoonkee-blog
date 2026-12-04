@@ -35,13 +35,58 @@ function shortDate(input) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
+function isLocalDev() {
+  return location.hostname === "localhost" || location.hostname === "127.0.0.1";
+}
+
+// 线上环境自动通过同域 Cloudflare Worker /api/media 代理 twimg 媒体，解决防追踪拦截与跨境连接问题
+function proxyMediaUrl(rawUrl) {
+  if (!rawUrl || isLocalDev()) return rawUrl;
+  try {
+    const u = new URL(rawUrl);
+    if (["video.twimg.com", "pbs.twimg.com", "abs.twimg.com"].includes(u.hostname)) {
+      return `/api/media?u=${encodeURIComponent(rawUrl)}`;
+    }
+  } catch {
+    /* ignore */
+  }
+  return rawUrl;
+}
+
+// 优选 720p H.264 MP4 流，避免 25Mbps 4K 原片缓冲卡顿
+function pickBestVideoUrl(v) {
+  const candidates = [];
+  if (Array.isArray(v?.variants)) {
+    for (const item of v.variants) {
+      if (item?.content_type === "video/mp4" && typeof item.url === "string") {
+        candidates.push({ url: item.url, bitrate: Number(item.bitrate) || 0 });
+      }
+    }
+  } else if (Array.isArray(v?.formats)) {
+    for (const item of v.formats) {
+      if (item?.container === "mp4" && typeof item.url === "string") {
+        candidates.push({ url: item.url, bitrate: Number(item.bitrate) || 0 });
+      }
+    }
+  }
+  if (candidates.length > 0) {
+    const mid = candidates
+      .filter((c) => c.bitrate > 0 && c.bitrate <= 3_600_000)
+      .sort((a, b) => b.bitrate - a.bitrate);
+    if (mid.length > 0) return mid[0].url;
+    candidates.sort((a, b) => a.bitrate - b.bitrate);
+    return candidates[0].url;
+  }
+  return v?.url || "";
+}
+
 function parseFxMedia(rawMedia) {
   const list = [];
   if (Array.isArray(rawMedia?.videos) && rawMedia.videos.length > 0) {
     const v = rawMedia.videos[0];
     list.push({
       kind: v.type === "gif" ? "gif" : "video",
-      url: v.url,
+      url: pickBestVideoUrl(v),
       poster: v.thumbnail_url,
     });
   } else if (Array.isArray(rawMedia?.photos)) {
@@ -57,8 +102,9 @@ function renderMediaHtml(media) {
   const first = media[0];
   if (first.kind === "gif" || first.kind === "video") {
     const isGif = first.kind === "gif";
+    const posterSrc = proxyMediaUrl(first.poster || "");
     return `<div class="unfurl-x-media is-video" data-inline-video="${esc(first.url)}"${isGif ? ' data-is-gif="1"' : ""}>
-      ${first.poster ? `<img src="${esc(first.poster)}" alt="" loading="lazy" decoding="async" />` : ""}
+      ${posterSrc ? `<img src="${esc(posterSrc)}" data-raw-src="${esc(first.poster || "")}" alt="" loading="lazy" decoding="async" />` : ""}
       <button type="button" class="unfurl-x-play" aria-label="${isGif ? "播放 GIF" : "播放视频"}">
         <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5L8 5.5z"></path></svg>
       </button>
@@ -67,11 +113,11 @@ function renderMediaHtml(media) {
   }
   const cols = Math.min(media.length, 2);
   return `<div class="unfurl-x-media is-grid cols-${cols}">
-    ${media.map((m) => `<img src="${esc(m.url)}" alt="" loading="lazy" decoding="async" />`).join("")}
+    ${media.map((m) => `<img src="${esc(proxyMediaUrl(m.url))}" data-raw-src="${esc(m.url)}" alt="" loading="lazy" decoding="async" />`).join("")}
   </div>`;
 }
 
-function renderCardHtml(data) {
+export function renderCardHtml(data) {
   if (data.kind === "x") {
     const lines = String(data.description || "")
       .split(/\n+/)
@@ -87,15 +133,16 @@ function renderCardHtml(data) {
         .filter(Boolean)
         .map((line) => `<p class="unfurl-x-line">${esc(line)}</p>`)
         .join("");
+      const qAvatar = proxyMediaUrl(q.authorAvatar || "");
       quoteHtml = `<div class="unfurl-x-quote">
         <a class="unfurl-x-quote-head" href="${esc(q.url)}" target="_blank" rel="noopener noreferrer">
           ${
-            q.authorAvatar
-              ? `<img class="unfurl-x-quote-avatar" src="${esc(q.authorAvatar)}" alt="" width="20" height="20" loading="lazy" />`
+            qAvatar
+              ? `<img class="unfurl-x-quote-avatar" src="${esc(qAvatar)}" data-raw-src="${esc(q.authorAvatar || "")}" alt="" width="20" height="20" loading="lazy" />`
               : `<span class="unfurl-x-quote-avatar is-fallback">${esc((q.authorName || "X").slice(0, 1))}</span>`
           }
           <strong>${esc(q.authorName || q.authorHandle || "X")}</strong>
-          <span class="unfurl-x-verified" aria-hidden="true">✓</span>
+          ${q.verified !== false ? '<span class="unfurl-x-verified" aria-hidden="true">✓</span>' : ""}
           <span class="unfurl-x-handle">@${esc(q.authorHandle || "")}${q.publishedAt ? ` · ${esc(q.publishedAt)}` : ""}</span>
         </a>
         ${qLines ? `<a class="unfurl-x-quote-body" href="${esc(q.url)}" target="_blank" rel="noopener noreferrer">${qLines}</a>` : ""}
@@ -125,17 +172,18 @@ function renderCardHtml(data) {
       );
     }
 
+    const avatarSrc = proxyMediaUrl(data.authorAvatar || "");
     return `<div class="unfurl-card unfurl-x glass">
       <a class="unfurl-x-head" href="${esc(data.url)}" target="_blank" rel="noopener noreferrer">
         ${
-          data.authorAvatar
-            ? `<img class="unfurl-x-avatar" src="${esc(data.authorAvatar)}" alt="" width="40" height="40" loading="lazy" />`
+          avatarSrc
+            ? `<img class="unfurl-x-avatar" src="${esc(avatarSrc)}" data-raw-src="${esc(data.authorAvatar || "")}" alt="" width="40" height="40" loading="lazy" />`
             : `<span class="unfurl-x-avatar is-fallback">${esc((data.authorName || "X").slice(0, 1))}</span>`
         }
         <div class="unfurl-x-author">
           <div class="unfurl-x-name-row">
             <strong>${esc(data.authorName || data.authorHandle || "X")}</strong>
-            <span class="unfurl-x-verified" aria-hidden="true">✓</span>
+            ${data.verified !== false ? '<span class="unfurl-x-verified" aria-hidden="true">✓</span>' : ""}
           </div>
           <span class="unfurl-x-handle">@${esc(data.authorHandle || "")}${data.publishedAt ? ` · ${esc(data.publishedAt)}` : ""}</span>
         </div>
@@ -184,7 +232,7 @@ function renderCardHtml(data) {
 }
 
 async function fetchLiveUnfurl(url) {
-  const cacheKey = `unfurl:v1:${url}`;
+  const cacheKey = `unfurl:v2:${url}`;
   try {
     const cached = sessionStorage.getItem(cacheKey);
     if (cached) return JSON.parse(cached);
@@ -212,6 +260,7 @@ async function fetchLiveUnfurl(url) {
               authorName: q.author?.name || qHandle || "X",
               authorHandle: qHandle,
               authorAvatar: q.author?.avatar_url || "",
+              verified: Boolean(q.author?.verification?.verified),
               publishedAt: shortDate(q.created_at),
               description: q.text || "",
               media: parseFxMedia(q.media),
@@ -223,6 +272,7 @@ async function fetchLiveUnfurl(url) {
             authorName: t.author?.name || xMatch[1],
             authorHandle: t.author?.screen_name || xMatch[1],
             authorAvatar: t.author?.avatar_url || "",
+            verified: Boolean(t.author?.verification?.verified),
             publishedAt: shortDate(t.created_at),
             description: t.text || "",
             media: parseFxMedia(t.media),
@@ -286,19 +336,28 @@ async function fetchLiveUnfurl(url) {
   return result;
 }
 
-// 绑定推文卡片内视频/GIF 原地播放与离线骨架实时补全
-export function setupUnfurl(signal) {
-  // 1. 卡片内视频或 GIF 点击原地播放
+// 全局只注册一次视频点击委托，防止页面切换或编辑器实时渲染重复触发
+function ensureVideoClickDelegate() {
+  if (window.__unfurlVideoDelegateBound) return;
+  window.__unfurlVideoDelegateBound = true;
+
   document.addEventListener(
     "click",
     (event) => {
-      const box = event.target?.closest?.(".unfurl-x-media.is-video[data-inline-video]");
+      const target = event.target instanceof Element ? event.target : null;
+      if (!target) return;
+      // 已经在播放中的 <video> 自身点击不拦截，交由原生控制条处理
+      if (target.closest("video")) {
+        event.stopPropagation();
+        return;
+      }
+      const box = target.closest(".unfurl-x-media.is-video[data-inline-video]");
       if (!box || box.dataset.playing === "1") return;
       event.preventDefault();
       event.stopPropagation();
 
-      const src = box.dataset.inlineVideo;
-      if (!src) return;
+      const rawSrc = box.dataset.inlineVideo;
+      if (!rawSrc) return;
       const isGif = box.dataset.isGif === "1";
       const posterImg = box.querySelector("img");
       const poster = posterImg?.getAttribute("src") || "";
@@ -307,10 +366,28 @@ export function setupUnfurl(signal) {
       box.classList.add("is-playing");
 
       const video = document.createElement("video");
-      video.src = src;
       if (poster) video.poster = poster;
       video.playsInline = true;
       video.autoplay = true;
+      video.preload = "auto";
+      video.setAttribute("playsinline", "");
+
+      // 线上环境优先使用同域 /api/media 流代理，若代理不可用则自动回退直链
+      const proxied = proxyMediaUrl(rawSrc);
+      video.src = proxied;
+      if (proxied !== rawSrc) {
+        video.addEventListener(
+          "error",
+          () => {
+            if (video.src !== rawSrc) {
+              video.src = rawSrc;
+              video.play().catch(() => {});
+            }
+          },
+          { once: true },
+        );
+      }
+
       if (isGif) {
         video.loop = true;
         video.muted = true;
@@ -331,15 +408,51 @@ export function setupUnfurl(signal) {
         badge.textContent = "GIF";
         box.appendChild(badge);
       }
-      video.play().catch(() => {});
+
+      const startPlay = () => {
+        const p = video.play();
+        if (p && typeof p.catch === "function") {
+          p.catch(() => {
+            video.muted = true;
+            video.play().catch(() => {});
+          });
+        }
+      };
+      startPlay();
     },
-    { signal },
+    true,
   );
+}
 
-  // 2. 为页面上的所有预览卡片绑定环境高光追踪
-  document.querySelectorAll(".unfurl-card").forEach((card) => trackLight(card, signal));
+function upgradeStaticTwimgImages() {
+  if (isLocalDev()) return;
+  document.querySelectorAll('.unfurl-x img[src^="https://pbs.twimg.com/"]').forEach((img) => {
+    const raw = img.getAttribute("src");
+    if (!raw || img.dataset.proxied) return;
+    img.dataset.proxied = "1";
+    img.addEventListener(
+      "error",
+      () => {
+        if (img.src !== raw) img.src = raw;
+      },
+      { once: true },
+    );
+    img.src = proxyMediaUrl(raw);
+  });
+}
 
-  // 3. 若存在构建时未缓存的 .unfurl-pending 卡片，在进入视口时实时拉取补全
+// 绑定推文卡片内视频/GIF 原地播放与离线骨架实时补全
+export function setupUnfurl(signal) {
+  ensureVideoClickDelegate();
+  upgradeStaticTwimgImages();
+
+  document.querySelectorAll(".unfurl-card").forEach((card) => {
+    if (!card.dataset.lightTracked) {
+      card.dataset.lightTracked = "1";
+      trackLight(card, signal);
+    }
+  });
+
   const pendings = [...document.querySelectorAll(".unfurl-pending[data-unfurl]")];
   if (!pendings.length) return;
 
@@ -349,12 +462,13 @@ export function setupUnfurl(signal) {
     const url = el.dataset.unfurl;
     if (!url) return;
     const data = await fetchLiveUnfurl(url);
-    if (!data || signal.aborted || !el.isConnected) return;
+    if (!data || signal?.aborted || !el.isConnected) return;
     const temp = document.createElement("div");
     temp.innerHTML = renderCardHtml(data);
     const next = temp.firstElementChild;
     if (next) {
       el.replaceWith(next);
+      upgradeStaticTwimgImages();
       trackLight(next, signal);
     }
   };
@@ -372,7 +486,7 @@ export function setupUnfurl(signal) {
       { rootMargin: "240px" },
     );
     pendings.forEach((el) => io.observe(el));
-    signal.addEventListener("abort", () => io.disconnect());
+    signal?.addEventListener("abort", () => io.disconnect());
   } else {
     pendings.forEach(hydrate);
   }

@@ -1,7 +1,7 @@
 import { mountGlass } from "./glass.js";
 import { mountCelestial } from "./celestial.js";
 import { bindPress, mountLensBar } from "./controls.js";
-import { setupUnfurl } from "./unfurl.js";
+import { renderCardHtml, setupUnfurl } from "./unfurl.js";
 
 const REPO_OWNER = "tjnujackyan";
 const REPO_NAME = "yoonkee-blog";
@@ -560,75 +560,8 @@ function renderUnfurlPreviewCard(url, internalResolver, cacheMap) {
   }
 
   const cached = cacheMap.get(url);
-  if (cached && cached.kind === "x") {
-    const lines = String(cached.description || "")
-      .split(/\n+/)
-      .filter(Boolean)
-      .map((l) => `<p class="unfurl-x-line">${esc(l)}</p>`)
-      .join("");
-    let mediaHtml = "";
-    if (Array.isArray(cached.media) && cached.media.length) {
-      const m = cached.media[0];
-      if (m.kind === "video" || m.kind === "gif") {
-        const isGif = m.kind === "gif";
-        mediaHtml = `<div class="unfurl-x-media is-video" data-inline-video="${esc(m.url)}"${isGif ? ' data-is-gif="1"' : ""}>
-          ${m.poster ? `<img src="${esc(m.poster)}" alt="" loading="lazy" />` : ""}
-          <button type="button" class="unfurl-x-play" aria-label="播放"><svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor"><path d="M8 5.5v13l10.5-6.5L8 5.5z"></path></svg></button>
-          ${isGif ? '<span class="unfurl-gif-tag">GIF</span>' : ""}
-        </div>`;
-      } else {
-        const cols = Math.min(cached.media.length, 2);
-        mediaHtml = `<div class="unfurl-x-media is-grid cols-${cols}">${cached.media.map((p) => `<img src="${esc(p.url)}" alt="" loading="lazy" />`).join("")}</div>`;
-      }
-    }
-    return `<div class="unfurl-card unfurl-x glass">
-      <a class="unfurl-x-head" href="${esc(url)}" target="_blank" rel="noopener noreferrer">
-        ${cached.authorAvatar ? `<img class="unfurl-x-avatar" src="${esc(cached.authorAvatar)}" alt="" width="40" height="40" />` : `<span class="unfurl-x-avatar is-fallback">X</span>`}
-        <div class="unfurl-x-author">
-          <div class="unfurl-x-name-row"><strong>${esc(cached.authorName || cached.authorHandle)}</strong><span class="unfurl-x-verified">✓</span></div>
-          <span class="unfurl-x-handle">@${esc(cached.authorHandle || "")}${cached.publishedAt ? ` · ${esc(cached.publishedAt)}` : ""}</span>
-        </div>
-        <span class="unfurl-x-logo">𝕏</span>
-      </a>
-      ${lines ? `<a class="unfurl-x-body" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${lines}</a>` : ""}
-      ${mediaHtml}
-    </div>`;
-  }
-
-  if (cached && cached.kind === "github") {
-    const dot = LANG_COLORS[cached.language] || "#8b949e";
-    return `<div class="unfurl-card unfurl-gh glass">
-      <a class="unfurl-gh-inner" href="${esc(url)}" target="_blank" rel="noopener noreferrer">
-        <div class="unfurl-gh-top">
-          ${cached.authorAvatar ? `<img class="unfurl-gh-avatar" src="${esc(cached.authorAvatar)}" alt="" width="24" height="24" />` : ""}
-          <strong class="unfurl-gh-name">${esc(cached.repoFullName || cached.title)}</strong>
-          <span class="unfurl-gh-mark">GitHub ↗</span>
-        </div>
-        ${cached.description ? `<p class="unfurl-desc">${esc(cached.description)}</p>` : ""}
-        <div class="unfurl-gh-meta">
-          ${cached.language ? `<span class="unfurl-lang"><i class="unfurl-lang-dot" style="background:${dot}"></i>${esc(cached.language)}</span>` : ""}
-          ${cached.stars != null ? `<span>★ ${esc(compactNum(cached.stars))}</span>` : ""}
-          ${cached.forks != null ? `<span>⑂ ${esc(compactNum(cached.forks))}</span>` : ""}
-        </div>
-      </a>
-    </div>`;
-  }
-
-  if (cached && cached.kind === "web") {
-    const hasCover = Boolean(cached.image);
-    return `<div class="unfurl-card unfurl-web glass ${hasCover ? "has-cover" : "is-compact"}">
-      <a class="unfurl-web-inner" href="${esc(url)}" target="_blank" rel="noopener noreferrer">
-        ${hasCover ? `<div class="unfurl-web-cover"><img src="${esc(cached.image)}" alt="" loading="lazy" /></div>` : ""}
-        <div class="unfurl-web-copy">
-          <div class="unfurl-web-source">
-            ${cached.favicon ? `<img class="unfurl-favicon" src="${esc(cached.favicon)}" alt="" width="16" height="16" />` : ""}
-            <span class="unfurl-domain">${esc(cached.siteName || cached.domain || url)}</span>
-          </div>
-          <strong class="unfurl-title">${esc(cached.title || url)}</strong>
-          ${cached.description ? `<p class="unfurl-desc">${esc(cached.description)}</p>` : ""}
-        </div>
-      </a>
-    </div>`;
+  if (cached) {
+    return renderCardHtml(cached);
   }
 
   // 尚未缓存的外链输出 .unfurl-pending，交由 setupUnfurl 实时抓取展开

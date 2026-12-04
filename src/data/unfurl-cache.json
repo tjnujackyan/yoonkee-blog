@@ -27,8 +27,9 @@
     "authorName": "OpenAI",
     "authorHandle": "OpenAI",
     "authorAvatar": "https://pbs.twimg.com/profile_images/1885410181409820672/ztsaR0JW_200x200.jpg",
+    "verified": true,
     "publishedAt": "2024-02-16",
-    "description": "Introducing Sora, our text-to-video model.\n\nSora can create videos of up to 60 seconds featuring highly detailed scenes, complex camera motion, and multiple characters with vibrant emotions.                                 \n\nhttps://openai.com/sora\n\nPrompt: “Beautiful, snowy Tokyo city is bustling. The camera moves through the bustling city street, following several people enjoying the beautiful snowy weather and shopping at nearby stalls. Gorgeous sakura petals are flying through the wind along with snowflakes.”",
+    "description": "Introducing Sora, our text-to-video model.\n\nSora can create videos of up to 60 seconds featuring highly detailed scenes, complex camera motion, and multiple characters with vibrant emotions.\n\nhttps://openai.com/sora\n\nPrompt: “Beautiful, snowy Tokyo city is bustling. The camera moves through the bustling city street, following several people enjoying the beautiful snowy weather and shopping at nearby stalls. Gorgeous sakura petals are flying through the wind along with snowflakes.”",
     "media": [
       {
         "kind": "video",
@@ -43,6 +44,49 @@
       "retweets": 28969,
       "likes": 127356,
       "views": 98252279
+    }
+  },
+  "https://x.com/Yunqiweiqi/status/2127700619603435633": {
+    "kind": "x",
+    "url": "https://x.com/Yunqiweiqi/status/2127700619603435633",
+    "authorName": "Yunqi",
+    "authorHandle": "Yunqiweiqi",
+    "authorAvatar": "https://pbs.twimg.com/profile_images/2109903895892008960/zidgH4cW_200x200.jpg",
+    "verified": false,
+    "publishedAt": "2026-12-01",
+    "description": "24年大学里第一次正式接触 vibe coding，是从 Cursor 开始，当时还停留在用VC6.0学数据结构，打开Cursor后好像打开了新世界的大门，从此一发不可收拾。可惜，随着Claude code和codex的崛起，Cursor慢慢式微，如今 被收购和改名，也意味着一个时代的结束 。再见了，Cursor",
+    "media": [
+      {
+        "kind": "video",
+        "url": "https://video.twimg.com/amplify_video/2127699379842637824/vid/avc1/1280x720/ly886gTpG1Zv4WrP.mp4?tag=14",
+        "poster": "https://pbs.twimg.com/amplify_video_thumb/2127699379842637824/img/r1BJlo64Zv6VhwM8.jpg",
+        "width": 3840,
+        "height": 2160
+      }
+    ],
+    "quote": {
+      "url": "https://x.com/build/status/2127470300136964424",
+      "authorName": "Grok Build",
+      "authorHandle": "build",
+      "authorAvatar": "https://pbs.twimg.com/profile_images/1970182748146180096/dhZeXi_X_200x200.jpg",
+      "verified": true,
+      "publishedAt": "2026-12-01",
+      "description": "Today, Cursor becomes Grok Build.\n\nWe also rewrote it from scratch. It’s 3-10x faster and uses less memory.",
+      "media": [
+        {
+          "kind": "video",
+          "url": "https://video.twimg.com/amplify_video/2127455302085758976/vid/avc1/1280x720/YUw4rEQ8jUJvYxKb.mp4?tag=29",
+          "poster": "https://pbs.twimg.com/media/HYZLEH9WIAIfj-s.jpg",
+          "width": 2400,
+          "height": 1260
+        }
+      ]
+    },
+    "stats": {
+      "replies": 0,
+      "retweets": 0,
+      "likes": 0,
+      "views": 22
     }
   }
 }

@@ -72,7 +72,7 @@ const jsonLd = {
     <span class="sr" data-pagefind-meta="kind">文章</span>
     <p class="deck">{post.data.description}</p>
 
-    <div class="article-layout">
+    <div class:list={["article-layout", { "no-toc": toc.length === 0 }]}>
       {
         toc.length > 0 && (
           <aside class="toc toc-desktop" data-toc aria-label="目录">

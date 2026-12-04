@@ -107,7 +107,44 @@ export default {
       });
     }
 
-    // 3. 其余未命中静态文件的路径交回 Assets 层（按 not_found_handling 返回 404.html）
+    // 3. 推文卡片图片与视频同域加速代理（仅限 twimg.com 官方媒体域名，支持 Range 视频流拖动）
+    if (url.pathname === "/api/media") {
+      const targetRaw = url.searchParams.get("u");
+      if (!targetRaw) return new Response("Missing media url", { status: 400 });
+      let target;
+      try {
+        target = new URL(targetRaw);
+      } catch {
+        return new Response("Invalid media url", { status: 400 });
+      }
+      const allowedHosts = ["video.twimg.com", "pbs.twimg.com", "abs.twimg.com"];
+      if (target.protocol !== "https:" || !allowedHosts.includes(target.hostname)) {
+        return new Response("Forbidden media host", { status: 403 });
+      }
+
+      const fwdHeaders = new Headers({
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
+        Accept: request.headers.get("Accept") || "*/*",
+      });
+      const range = request.headers.get("Range");
+      if (range) fwdHeaders.set("Range", range);
+
+      const upstream = await fetch(target.toString(), { headers: fwdHeaders });
+      const resHeaders = new Headers();
+      for (const key of ["Content-Type", "Content-Length", "Content-Range", "Accept-Ranges", "ETag"]) {
+        const val = upstream.headers.get(key);
+        if (val) resHeaders.set(key, val);
+      }
+      resHeaders.set("Cache-Control", "public, max-age=86400");
+      resHeaders.set("Access-Control-Allow-Origin", url.origin);
+
+      return new Response(upstream.body, {
+        status: upstream.status,
+        headers: resHeaders,
+      });
+    }
+
+    // 4. 其余未命中静态文件的路径交回 Assets 层（按 not_found_handling 返回 404.html）
     if (env.ASSETS) {
       return env.ASSETS.fetch(request);
     }

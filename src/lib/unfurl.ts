@@ -15,6 +15,7 @@ export interface UnfurlQuote {
   authorName?: string;
   authorHandle?: string;
   authorAvatar?: string;
+  verified?: boolean;
   publishedAt?: string;
   description?: string;
   media?: UnfurlMedia[];
@@ -33,6 +34,7 @@ export interface UnfurlData {
   authorName?: string;
   authorHandle?: string;
   authorAvatar?: string;
+  verified?: boolean;
   publishedAt?: string;
   media?: UnfurlMedia[];
   quote?: UnfurlQuote;
@@ -211,13 +213,40 @@ async function fetchWithTimeout(url: string, headers: Record<string, string> = {
   });
 }
 
+// 从推文多码率流中优先挑选 720p H.264 MP4，避免直接加载 25Mbps 4K 原片卡顿
+function pickBestVideoUrl(v: any): string {
+  const candidates: Array<{ url: string; bitrate: number }> = [];
+  if (Array.isArray(v?.variants)) {
+    for (const item of v.variants) {
+      if (item?.content_type === "video/mp4" && typeof item.url === "string") {
+        candidates.push({ url: item.url, bitrate: Number(item.bitrate) || 0 });
+      }
+    }
+  } else if (Array.isArray(v?.formats)) {
+    for (const item of v.formats) {
+      if (item?.container === "mp4" && typeof item.url === "string") {
+        candidates.push({ url: item.url, bitrate: Number(item.bitrate) || 0 });
+      }
+    }
+  }
+  if (candidates.length > 0) {
+    const mid = candidates
+      .filter((c) => c.bitrate > 0 && c.bitrate <= 3_600_000)
+      .sort((a, b) => b.bitrate - a.bitrate);
+    if (mid.length > 0) return mid[0].url;
+    candidates.sort((a, b) => a.bitrate - b.bitrate);
+    return candidates[0].url;
+  }
+  return v?.url || "";
+}
+
 function parseTweetMedia(rawMedia: any): UnfurlMedia[] {
   const media: UnfurlMedia[] = [];
   if (Array.isArray(rawMedia?.videos) && rawMedia.videos.length > 0) {
     const v = rawMedia.videos[0];
     media.push({
       kind: v.type === "gif" ? "gif" : "video",
-      url: v.url,
+      url: pickBestVideoUrl(v),
       poster: v.thumbnail_url,
       width: v.width,
       height: v.height,
@@ -253,6 +282,7 @@ async function fetchXCard(url: string, user: string, id: string): Promise<Unfurl
         authorName: q.author?.name || qHandle || "X",
         authorHandle: qHandle,
         authorAvatar: q.author?.avatar_url || "",
+        verified: Boolean(q.author?.verification?.verified),
         publishedAt: shortDate(q.created_at),
         description: q.text || "",
         media: parseTweetMedia(q.media),
@@ -265,6 +295,7 @@ async function fetchXCard(url: string, user: string, id: string): Promise<Unfurl
       authorName: t.author?.name || user,
       authorHandle: t.author?.screen_name || user,
       authorAvatar: t.author?.avatar_url || "",
+      verified: Boolean(t.author?.verification?.verified),
       publishedAt: shortDate(t.created_at),
       description: t.text || "",
       media: parseTweetMedia(t.media),
@@ -492,7 +523,7 @@ export function buildUnfurlHast(url: string, data: UnfurlData | null): HastEleme
               ? h("img", { className: ["unfurl-x-quote-avatar"], src: q.authorAvatar, alt: "", width: "20", height: "20", loading: "lazy" })
               : h("span", { className: ["unfurl-x-quote-avatar", "is-fallback"] }, [(q.authorName || "X").slice(0, 1)]),
             h("strong", {}, [q.authorName || q.authorHandle || "X"]),
-            h("span", { className: ["unfurl-x-verified"], "aria-hidden": "true" }, ["✓"]),
+            q.verified !== false ? h("span", { className: ["unfurl-x-verified"], "aria-hidden": "true" }, ["✓"]) : null,
             h("span", { className: ["unfurl-x-handle"] }, [
               `@${q.authorHandle || ""}${q.publishedAt ? ` · ${q.publishedAt}` : ""}`,
             ]),
@@ -554,7 +585,7 @@ export function buildUnfurlHast(url: string, data: UnfurlData | null): HastEleme
           h("div", { className: ["unfurl-x-author"] }, [
             h("div", { className: ["unfurl-x-name-row"] }, [
               h("strong", {}, [data.authorName || data.authorHandle || "X"]),
-              h("span", { className: ["unfurl-x-verified"], "aria-hidden": "true" }, ["✓"]),
+              data.verified !== false ? h("span", { className: ["unfurl-x-verified"], "aria-hidden": "true" }, ["✓"]) : null,
             ]),
             h("span", { className: ["unfurl-x-handle"] }, [
               `@${data.authorHandle || ""}${data.publishedAt ? ` · ${data.publishedAt}` : ""}`,
