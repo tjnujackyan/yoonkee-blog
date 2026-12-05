@@ -88,6 +88,79 @@ html.is-notion [hidden] {
 .n-toast[data-tone="warn"] .n-toast-dot { background: #f2994a; }
 .n-toast[data-tone="error"] .n-toast-dot { background: #eb5757; }
 
+/* 可视化实时转码与上传进度面板 */
+.n-up-card {
+  position: fixed;
+  right: 24px;
+  bottom: 24px;
+  z-index: 210;
+  width: 320px;
+  padding: 12px 14px;
+  border-radius: 8px;
+  background: var(--n-bg);
+  color: var(--n-fg);
+  border: 1px solid var(--n-border-strong);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.14);
+}
+.n-up-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+}
+.n-up-title {
+  flex: 1;
+  min-width: 0;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.n-up-pct {
+  font-family: var(--mono);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--n-accent);
+  font-variant-numeric: tabular-nums;
+}
+.n-up-cancel {
+  padding: 2px 6px;
+  border: 1px solid var(--n-border-strong);
+  border-radius: 4px;
+  background: transparent;
+  color: var(--n-muted);
+  font-size: 11px;
+  cursor: pointer;
+}
+.n-up-cancel:hover {
+  color: var(--n-danger);
+  border-color: var(--n-danger);
+}
+.n-up-track {
+  height: 5px;
+  margin: 8px 0 6px;
+  border-radius: 999px;
+  background: var(--n-hover);
+  overflow: hidden;
+}
+.n-up-fill {
+  display: block;
+  height: 100%;
+  width: 0%;
+  border-radius: inherit;
+  background: var(--n-accent);
+  transition: width 0.14s linear;
+}
+.n-up-sub {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--n-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 /* 两栏无框骨架 */
 .n-app {
   display: grid;

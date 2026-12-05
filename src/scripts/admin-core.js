@@ -44,6 +44,7 @@ export function slugifyInput(raw, fallbackPrefix = "item") {
     .trim()
     .toLowerCase()
     .replace(/[^a-z0-9-]+/g, "-")
+    .replace(/-{2,}/g, "-")
     .replace(/^-+|-+$/g, "");
   if (clean) return clean;
   const now = new Date();
@@ -85,13 +86,79 @@ function base64ToUtf8(b64) {
   return new TextDecoder().decode(bytes);
 }
 
-async function fileToBase64(file) {
-  const bytes = new Uint8Array(await file.arrayBuffer());
-  let binary = "";
-  for (let i = 0; i < bytes.length; i += 0x8000) {
-    binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-  }
-  return btoa(binary);
+function fileToBase64(file, signal) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    const onAbort = () => {
+      try { reader.abort(); } catch {}
+      reject(new DOMException("已取消上传", "AbortError"));
+    };
+    if (signal?.aborted) { onAbort(); return; }
+    signal?.addEventListener("abort", onAbort, { once: true });
+    reader.onload = () => {
+      signal?.removeEventListener("abort", onAbort);
+      const res = String(reader.result || "");
+      const comma = res.indexOf(",");
+      resolve(comma >= 0 ? res.slice(comma + 1) : res);
+    };
+    reader.onerror = () => {
+      signal?.removeEventListener("abort", onAbort);
+      reject(reader.error || new Error("读取文件失败"));
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+function xhrJsonWithProgress(url, { method = "PUT", headers = {}, body, onProgress, signal } = {}) {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    const startTs = performance.now();
+    xhr.open(method, url, true);
+    for (const [k, v] of Object.entries(headers)) {
+      if (v != null) xhr.setRequestHeader(k, v);
+    }
+
+    const onAbort = () => {
+      try { xhr.abort(); } catch {}
+      reject(new DOMException("已取消上传", "AbortError"));
+    };
+    if (signal?.aborted) { onAbort(); return; }
+    signal?.addEventListener("abort", onAbort, { once: true });
+    const cleanAbort = () => signal?.removeEventListener("abort", onAbort);
+
+    xhr.upload.onprogress = (ev) => {
+      if (!ev.lengthComputable || !onProgress) return;
+      const elapsedSec = Math.max(0.05, (performance.now() - startTs) / 1000);
+      const speedBps = ev.loaded / elapsedSec;
+      onProgress({
+        loaded: ev.loaded,
+        total: ev.total,
+        ratio: ev.total > 0 ? Math.min(1, ev.loaded / ev.total) : 0,
+        speedBps,
+      });
+    };
+
+    xhr.onload = () => {
+      cleanAbort();
+      let parsed = null;
+      try { parsed = xhr.responseText ? JSON.parse(xhr.responseText) : null; } catch {}
+      if (xhr.status === 401) {
+        localStorage.removeItem(TOKEN_KEY);
+        reject(new Error("AUTH_EXPIRED"));
+        return;
+      }
+      if (xhr.status >= 200 && xhr.status < 300) {
+        resolve(parsed);
+      } else {
+        const err = new Error(parsed?.message || parsed?.error || `HTTP ${xhr.status}`);
+        err.status = xhr.status;
+        reject(err);
+      }
+    };
+    xhr.onerror = () => { cleanAbort(); reject(new Error("网络传输中断，请检查连接后重试")); };
+    xhr.onabort = () => { cleanAbort(); reject(new DOMException("已取消上传", "AbortError")); };
+    xhr.send(body);
+  });
 }
 
 function unquote(str) {
@@ -296,34 +363,54 @@ export class GitHubStore {
       body: JSON.stringify({ message, sha, branch: REPO_BRANCH }),
     });
   }
-  async uploadAsset(file, bucket, safeName) {
-    const path = `public/${bucket}/${safeName}`;
-    const b64 = await fileToBase64(file);
-    let newSha = null;
-    if (file.size > 15 * 1024 * 1024) {
-      const blob = await this.api(`/repos/${REPO_OWNER}/${REPO_NAME}/git/blobs`, { method: "POST", body: JSON.stringify({ content: b64, encoding: "base64" }) });
-      const ref = await this.api(`/repos/${REPO_OWNER}/${REPO_NAME}/git/ref/heads/${REPO_BRANCH}`);
-      const commit = await this.api(`/repos/${REPO_OWNER}/${REPO_NAME}/git/commits/${ref.object.sha}`);
-      const tree = await this.api(`/repos/${REPO_OWNER}/${REPO_NAME}/git/trees`, {
-        method: "POST",
-        body: JSON.stringify({ base_tree: commit.tree.sha, tree: [{ path, mode: "100644", type: "blob", sha: blob.sha }] }),
-      });
-      const next = await this.api(`/repos/${REPO_OWNER}/${REPO_NAME}/git/commits`, {
-        method: "POST",
-        body: JSON.stringify({ message: `media(${bucket}): 上传 ${safeName}`, tree: tree.sha, parents: [ref.object.sha] }),
-      });
-      await this.api(`/repos/${REPO_OWNER}/${REPO_NAME}/git/refs/heads/${REPO_BRANCH}`, { method: "PATCH", body: JSON.stringify({ sha: next.sha }) });
-      newSha = blob.sha;
-    } else {
-      let existingSha;
-      try { existingSha = (await this.api(`/repos/${REPO_OWNER}/${REPO_NAME}/contents/${path}?ref=${REPO_BRANCH}`))?.sha; } catch {}
-      const res = await this.api(`/repos/${REPO_OWNER}/${REPO_NAME}/contents/${path}`, {
-        method: "PUT",
-        body: JSON.stringify({ message: `media(${bucket}): 上传 ${safeName}`, content: b64, branch: REPO_BRANCH, ...(existingSha ? { sha: existingSha } : {}) }),
-      });
-      newSha = res.content?.sha;
+  async uploadAsset(file, bucket, safeName, { onProgress, signal } = {}) {
+    // Cloudflare Workers Static Assets 单文件硬上限为 25 MiB
+    if (file.size > 24.5 * 1024 * 1024) {
+      throw new Error(`文件体积 (${(file.size / 1048576).toFixed(1)} MB) 超过 Cloudflare 25 MB 静态文件上限，请开启压缩后再传`);
     }
-    return { name: safeName, bucket, isVideo: /\.(mp4|webm|mov)$/i.test(safeName), path, sha: newSha, publicUrl: `/${bucket}/${safeName}`, previewUrl: URL.createObjectURL(file) };
+    const path = `public/${bucket}/${safeName}`;
+    const b64 = await fileToBase64(file, signal);
+    const putOnce = (sha) =>
+      xhrJsonWithProgress(`https://api.github.com/repos/${REPO_OWNER}/${REPO_NAME}/contents/${path}`, {
+        method: "PUT",
+        headers: {
+          Accept: "application/vnd.github+json",
+          Authorization: `Bearer ${this.token}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          message: `media(${bucket}): 上传 ${safeName}`,
+          content: b64,
+          branch: REPO_BRANCH,
+          ...(sha ? { sha } : {}),
+        }),
+        onProgress,
+        signal,
+      });
+
+    let res;
+    try {
+      // 直接单次 PUT 新建文件（省去预查询 GET 与 6 步串行 Blob 请求，速度大幅提升）
+      res = await putOnce(null);
+    } catch (err) {
+      if (err?.status === 422) {
+        const existing = await this.api(`/repos/${REPO_OWNER}/${REPO_NAME}/contents/${path}?ref=${REPO_BRANCH}`);
+        res = await putOnce(existing?.sha);
+      } else {
+        throw err;
+      }
+    }
+
+    return {
+      name: safeName,
+      bucket,
+      isVideo: /\.(mp4|webm|mov)$/i.test(safeName),
+      isAudio: /\.(mp3|m4a|aac|ogg|wav|flac|opus)$/i.test(safeName),
+      path,
+      sha: res?.content?.sha || null,
+      publicUrl: `/${bucket}/${safeName}`,
+      previewUrl: URL.createObjectURL(file),
+    };
   }
 }
 
@@ -458,17 +545,17 @@ export class LocalDevServerStore {
       throw new Error(e.error || "删除本地文件失败");
     }
   }
-  async uploadAsset(file, bucket, safeName) {
-    const res = await fetch(`/__local_fs/upload?bucket=${encodeURIComponent(bucket)}&name=${encodeURIComponent(safeName)}`, {
-      method: "POST",
-      headers: { "Content-Type": file.type || "application/octet-stream" },
-      body: await file.arrayBuffer(),
-    });
-    if (!res.ok) {
-      const e = await res.json().catch(() => ({}));
-      throw new Error(e.error || "上传本地文件失败");
-    }
-    const d = await res.json();
+  async uploadAsset(file, bucket, safeName, { onProgress, signal } = {}) {
+    const d = await xhrJsonWithProgress(
+      `/__local_fs/upload?bucket=${encodeURIComponent(bucket)}&name=${encodeURIComponent(safeName)}`,
+      {
+        method: "POST",
+        headers: { "Content-Type": file.type || "application/octet-stream" },
+        body: file,
+        onProgress,
+        signal,
+      },
+    );
     return { ...d.asset, previewUrl: URL.createObjectURL(file) };
   }
 }

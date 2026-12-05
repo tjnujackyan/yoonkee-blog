@@ -49,6 +49,19 @@ const localSeedBundle = {
       <span data-toast-text>已就绪</span>
     </div>
 
+    <!-- 右下角可视化实时上传/转码进度浮板 -->
+    <div class="n-up-card" data-up-card hidden role="status" aria-live="polite">
+      <div class="n-up-head">
+        <span class="n-up-title" data-up-title>正在准备文件…</span>
+        <span class="n-up-pct" data-up-pct>0%</span>
+        <button type="button" class="n-up-cancel" data-up-cancel title="取消当前上传">取消</button>
+      </div>
+      <div class="n-up-track">
+        <i class="n-up-fill" data-up-fill style="width:0%"></i>
+      </div>
+      <div class="n-up-sub" data-up-sub>计算中…</div>
+    </div>
+
     <div class="n-app" data-app>
       <!-- 左侧 Notion 窄边栏 -->
       <aside class="n-sidebar n-scroll">

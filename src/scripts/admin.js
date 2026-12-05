@@ -1,4 +1,5 @@
 import { setupUnfurl } from "./unfurl.js";
+import { shouldTranscodeAudio, transcodeAudioToMp3 } from "./audio-transcode.js";
 import {
   CATEGORY_MAP,
   PROJ_CATEGORY_MAP,
@@ -99,6 +100,7 @@ function bootNotionAdmin() {
     siteDirty: false,
     media: [],
     saving: false,
+    autoCompressAudio: localStorage.getItem("yoonkee.notion.compress_audio") !== "0",
     pendingUploadHandler: null,
   };
 
@@ -108,6 +110,13 @@ function bootNotionAdmin() {
   const authGate = $("[data-auth-gate]");
   const toastEl = $("[data-toast]");
   const toastText = $("[data-toast-text]");
+  const upCard = $("[data-up-card]");
+  const upTitle = $("[data-up-title]");
+  const upPct = $("[data-up-pct]");
+  const upFill = $("[data-up-fill]");
+  const upSub = $("[data-up-sub]");
+  const upCancelBtn = $("[data-up-cancel]");
+  let activeUploadCtl = null;
   const crumbRoot = $("[data-crumb-root]");
   const crumbSep = $("[data-crumb-sep]");
   const crumbLeaf = $("[data-crumb-leaf]");
@@ -129,6 +138,31 @@ function bootNotionAdmin() {
     clearTimeout(toastTimer);
     if (ms > 0) toastTimer = setTimeout(() => toastEl.classList.remove("is-visible"), ms);
   }
+
+  function fmtBytes(bytes) {
+    if (!Number.isFinite(bytes) || bytes <= 0) return "0 KB";
+    if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+    return `${(bytes / 1048576).toFixed(1)} MB`;
+  }
+
+  function showUploadProgress(title, ratio, subText) {
+    if (!upCard) return;
+    const pct = Math.max(0, Math.min(100, Math.round(ratio * 100)));
+    upCard.hidden = false;
+    upTitle.textContent = title;
+    upPct.textContent = `${pct}%`;
+    upFill.style.width = `${pct}%`;
+    upSub.textContent = subText;
+  }
+
+  function hideUploadProgress() {
+    if (upCard) upCard.hidden = true;
+    activeUploadCtl = null;
+  }
+
+  upCancelBtn?.addEventListener("click", () => {
+    activeUploadCtl?.abort();
+  }, { signal });
 
   function resolveAssetUrl(src) {
     if (!src) return "";
@@ -649,7 +683,11 @@ function bootNotionAdmin() {
           <h1 class="n-db-title">背景音乐</h1>
           <p style="margin:4px 0 0;font-size:13.5px;color:var(--n-muted)">默认向所有访客播放下方本地歌单；填写 Spotify Client ID 后，点击前台播放器右上角 Spotify 图标即可使用 PKCE 登录 Spotify Premium 搜索与播放。</p>
         </div>
-        <div style="display:flex;gap:8px;margin-top:6px;flex:none">
+        <div style="display:flex;align-items:center;gap:10px;margin-top:6px;flex:none;flex-wrap:wrap">
+          <label style="display:inline-flex;align-items:center;gap:5px;font-size:12px;color:var(--n-muted);cursor:pointer;user-select:none" title="将 .flac / .wav 等无损大文件在浏览器本地极速压为 256kbps 高音质 MP3，避开 GitHub 与 Cloudflare 25MB 限制并大幅提速">
+            <input type="checkbox" data-music-compress ${state.autoCompressAudio ? "checked" : ""} />
+            <span>自动压缩无损大音频</span>
+          </label>
           <button type="button" class="n-ghost-btn" style="border:1px solid var(--n-border-strong)" data-create-music-link>添加外链</button>
           <button type="button" class="n-primary-btn" data-upload-music>上传音频文件</button>
         </div>
@@ -926,20 +964,36 @@ function bootNotionAdmin() {
 
   function triggerUpload(isVideo, bucket, onDone) {
     state.pendingUploadHandler = async (files) => {
-      for (const f of files) {
-        const ext = (f.name.split(".").pop() || (isVideo ? "mp4" : "png")).toLowerCase().replace(/[^a-z0-9]/g, "");
-        const safe = `${slugifyInput(f.name.replace(/\.[^.]+$/, ""), bucket)}-${String(Date.now()).slice(-4)}.${ext}`;
-        toast(`正在上传 ${safe}…`, "busy", 0);
-        try {
-          const up = await state.store.uploadAsset(f, bucket, safe);
+      const ctl = new AbortController();
+      activeUploadCtl = ctl;
+      try {
+        for (let idx = 0; idx < files.length; idx += 1) {
+          const f = files[idx];
+          const prefix = files.length > 1 ? `(${idx + 1}/${files.length}) ` : "";
+          const ext = (f.name.split(".").pop() || (isVideo ? "mp4" : "png")).toLowerCase().replace(/[^a-z0-9]/g, "");
+          const safe = `${slugifyInput(f.name.replace(/\.[^.]+$/, ""), bucket)}-${String(Date.now()).slice(-4)}.${ext}`;
+          showUploadProgress(`${prefix}正在上传 · ${f.name}`, 0.02, `准备传输 (${fmtBytes(f.size)})…`);
+          const up = await state.store.uploadAsset(f, bucket, safe, {
+            signal: ctl.signal,
+            onProgress: ({ loaded, total, ratio, speedBps }) => {
+              showUploadProgress(
+                `${prefix}正在上传 · ${f.name}`,
+                ratio,
+                `${fmtBytes(loaded)} / ${fmtBytes(total)} · ${fmtBytes(speedBps)}/s`,
+              );
+            },
+          });
           localBlobMap.set(up.publicUrl, up.previewUrl);
           state.media.unshift(up);
           updateSidebarCounts();
           await onDone(up);
           toast(`上传成功：${up.publicUrl}`, "ok");
-        } catch (err) {
-          toast(`上传失败：${err?.message || err}`, "error");
         }
+      } catch (err) {
+        if (err?.name === "AbortError") toast("已取消上传", "warn", 2000);
+        else toast(`上传失败：${err?.message || err}`, "error", 4500);
+      } finally {
+        hideUploadProgress();
       }
     };
     if (isVideo) pickVid.click();
@@ -1083,24 +1137,86 @@ function bootNotionAdmin() {
     const rmTool = t.closest("[data-rm-tool]");
     if (rmTool) { state.tools.splice(Number(rmTool.dataset.rmTool), 1); state.toolsDirty = true; renderCanvas(); return; }
 
+    if (t.matches("[data-music-compress]")) {
+      state.autoCompressAudio = t.checked;
+      localStorage.setItem("yoonkee.notion.compress_audio", state.autoCompressAudio ? "1" : "0");
+      return;
+    }
+
     if (t.closest("[data-upload-music]")) {
       state.pendingUploadHandler = async (files) => {
-        for (const f of files) {
-          const ext = (f.name.split(".").pop() || "mp3").toLowerCase().replace(/[^a-z0-9]/g, "");
-          const rawStem = f.name.replace(/\.[^.]+$/, "").trim();
-          const safe = `${slugifyInput(rawStem, "track")}-${String(Date.now()).slice(-4)}.${ext}`;
-          toast(`正在上传音频 ${f.name}…`, "busy", 0);
-          try {
-            const up = await state.store.uploadAsset(f, "audio", safe);
+        const ctl = new AbortController();
+        activeUploadCtl = ctl;
+        try {
+          for (let idx = 0; idx < files.length; idx += 1) {
+            const origFile = files[idx];
+            const prefix = files.length > 1 ? `(${idx + 1}/${files.length}) ` : "";
+            const rawStemWithAlbum = origFile.name.replace(/\.[^.]+$/, "").trim();
+            const hasBracketAlbum = /(?:\[[^\]]+\]|【[^】]+】)\s*$/.test(rawStemWithAlbum);
+            const cleanStem = rawStemWithAlbum.replace(/\s*(?:\[[^\]]+\]|【[^】]+】)\s*$/g, "").trim();
+
+            let uploadFile = origFile;
+            const needCompress = shouldTranscodeAudio(origFile, state.autoCompressAudio);
+            if (needCompress) {
+              showUploadProgress(
+                `${prefix}压缩音频 · ${origFile.name}`,
+                0.02,
+                `原始体积 ${fmtBytes(origFile.size)} → 正在解码…`,
+              );
+              uploadFile = await transcodeAudioToMp3(origFile, {
+                signal: ctl.signal,
+                onProgress: (r, detail) => {
+                  // 压缩阶段占总进度条前 42%，上传阶段占后 58%
+                  showUploadProgress(
+                    `${prefix}压缩音频 · ${origFile.name}`,
+                    r * 0.42,
+                    `原 ${fmtBytes(origFile.size)} · ${detail}`,
+                  );
+                },
+              });
+            }
+
+            const ext = (uploadFile.name.split(".").pop() || "mp3").toLowerCase().replace(/[^a-z0-9]/g, "");
+            const safe = `${slugifyInput(cleanStem, "track")}-${String(Date.now()).slice(-4)}.${ext}`;
+            const baseRatio = needCompress ? 0.42 : 0;
+            const spanRatio = needCompress ? 0.58 : 1;
+
+            showUploadProgress(
+              `${prefix}正在上传 · ${uploadFile.name}`,
+              baseRatio + 0.02,
+              needCompress
+                ? `已压至 ${fmtBytes(uploadFile.size)}（省 ${Math.max(0, Math.round((1 - uploadFile.size / origFile.size) * 100))}%），开始传输…`
+                : `准备上传 ${fmtBytes(uploadFile.size)}…`,
+            );
+
+            const up = await state.store.uploadAsset(uploadFile, "audio", safe, {
+              signal: ctl.signal,
+              onProgress: ({ loaded, total, ratio, speedBps }) => {
+                showUploadProgress(
+                  `${prefix}正在上传 · ${uploadFile.name}`,
+                  baseRatio + ratio * spanRatio,
+                  `${fmtBytes(loaded)} / ${fmtBytes(total)} · ${fmtBytes(speedBps)}/s`,
+                );
+              },
+            });
+
             localBlobMap.set(up.publicUrl, up.previewUrl);
             state.media.unshift(up);
+
             let artist = "";
-            let title = rawStem || "未命名曲目";
-            if (rawStem.includes(" - ")) {
-              const parts = rawStem.split(" - ");
-              artist = parts[0].trim();
-              title = parts.slice(1).join(" - ").trim() || title;
+            let title = cleanStem || "未命名曲目";
+            if (cleanStem.includes(" - ")) {
+              const parts = cleanStem.split(" - ");
+              if (hasBracketAlbum) {
+                // 诸如 "Closer - The Chainsmokers[Closer].flac" 的曲库导出格式：前为歌名、后为歌手
+                title = parts[0].trim() || title;
+                artist = parts.slice(1).join(" - ").trim();
+              } else {
+                artist = parts[0].trim();
+                title = parts.slice(1).join(" - ").trim() || title;
+              }
             }
+
             state.music.push({
               id: slugifyInput(title, "track") + "-" + String(Date.now()).slice(-4),
               title,
@@ -1110,10 +1226,14 @@ function bootNotionAdmin() {
             });
             state.musicDirty = true;
             renderCanvas();
-            toast(`已添加曲目：${title}（请点击右上角保存更改）`, "ok");
-          } catch (err) {
-            toast(`音频上传失败：${err?.message || err}`, "error");
+            const sizeNote = needCompress ? `（${fmtBytes(origFile.size)} → ${fmtBytes(uploadFile.size)}）` : "";
+            toast(`已上传 ${title}${sizeNote}，请点右上角「保存更改」`, "ok", 3800);
           }
+        } catch (err) {
+          if (err?.name === "AbortError") toast("已取消音频上传", "warn", 2200);
+          else toast(`音频上传失败：${err?.message || err}`, "error", 5000);
+        } finally {
+          hideUploadProgress();
         }
       };
       pickAud?.click();
